@@ -29,7 +29,8 @@ class PaperTests(unittest.TestCase):
                      D(100000), source_at=self.now + age, entry_verified_until=self.now + age + 120)
 
     def futures(self, price, age=0):
-        return Quote("BTCUSDT", "BTCUSDT", "BTCUSDT", D(price), D(price), self.now + age)
+        return Quote("BTCUSDT", "BTCUSDT", "BTCUSDT", D(price), D(price), self.now + age,
+                     source_at=self.now + age)
 
     def dashboard(self, engine):
         return self.paper.dashboard(self.intervals)[engine]

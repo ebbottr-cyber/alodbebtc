@@ -1,5 +1,9 @@
+import { drawPriceChart } from "/price-chart.mjs";
+
 const byId = (id) => document.getElementById(id);
 const labels = {
+  haberler: { title: "Haberler", market: "KRİPTO HABER AKIŞI" },
+  "yapay-zeka": { title: "Yapay zekâ", market: "MODEL VE AKADEMİ DURUMU" },
   bealod: { title: "BEALOD", market: "SOLANA · MEME COIN", currency: "USD" },
   etre: { title: "ETRE", market: "BINANCE · USDⓈ-M FUTURES", currency: "USDT" },
 };
@@ -10,9 +14,133 @@ const timestamp = (ts) => ts ? new Date(ts * 1000).toLocaleString("tr-TR") : "�
 const direction = (side) => ({ long: "Long", short: "Short", flat: "Nötr" })[side] ?? "—";
 let dataset;
 let table = "watch";
+const selected = {};
+const resources = new Map();
+let priceRequest = null;
 
-function activeEngine() {
-  return location.hash === "#etre" ? "etre" : "bealod";
+function activePage() {
+  const page = location.hash.slice(1);
+  return Object.hasOwn(labels, page) ? page : "bealod";
+}
+
+function marketPage(page) {
+  return page === "bealod" || page === "etre";
+}
+
+async function json(path) {
+  const response = await fetch(path, { signal: AbortSignal.timeout(8000) });
+  if (!response.ok) throw new Error(response.status);
+  return response.json();
+}
+
+function researchNode(tag, content, style) {
+  const node = document.createElement(tag);
+  node.textContent = content;
+  if (style) node.className = style;
+  return node;
+}
+
+function renderResearch(page) {
+  const panel = byId("research-area");
+  const resource = resources.get(page);
+  byId("updated").textContent = resource?.data ? "Son okuma · " + timestamp(resource.checked) : "—";
+  byId("status").textContent = resource?.error ? "Veri yenilenemedi" : resource?.data ? "" : "Yükleniyor";
+  byId("status").dataset.state = resource?.error ? "error" : "ready";
+  if (!resource?.data) {
+    panel.replaceChildren(researchNode("p", resource?.error ? "Veri kaynağına ulaşılamadı." : "Veriler yükleniyor.", "empty"));
+    return;
+  }
+  if (page === "haberler") {
+    const { items, sources } = resource.data;
+    const sourceList = researchNode("p", sources.map(s => `${s.name} · ${s.status}`).join("  /  "), "research-note");
+    const list = researchNode("section", "", "card news-list");
+    for (const item of items) {
+      const article = document.createElement("article");
+      const link = researchNode("a", item.title);
+      link.href = item.url;
+      link.rel = "noopener noreferrer";
+      link.target = "_blank";
+      article.append(link, researchNode("small", `${item.source} · ${timestamp(item.published)}`, "news-meta"));
+      list.append(article);
+    }
+    if (!items.length) list.append(researchNode("p", "Son yedi güne ait haber bulunamadı.", "empty"));
+    panel.replaceChildren(sourceList, list);
+  } else {
+    const { stages, stats } = resource.data;
+    const summary = researchNode("p",
+      `Arşivlenen BEALOD kararları · ${number(stats.decisions, 0)}   /   Kapanan paper işlemleri · ${number(stats.paper_closes, 0)}`,
+      "research-note");
+    const grid = researchNode("div", "", "research-grid");
+    for (const stage of stages) {
+      const card = researchNode("article", "", "card");
+      card.append(researchNode("p", stage.version, "caption"), researchNode("h2", stage.name),
+        researchNode("p", stage.status, "state"), researchNode("p", stage.detail));
+      grid.append(card);
+    }
+    panel.replaceChildren(summary, grid);
+  }
+}
+
+async function loadResearch(page, elapsed = 25000) {
+  const prior = resources.get(page);
+  if (prior?.pending || Date.now() - (prior?.checked ?? 0) * 1000 < elapsed) return;
+  resources.set(page, { ...prior, pending: true });
+  const checked = Math.floor(Date.now() / 1000);
+  try {
+    const data = await json(page === "haberler" ? "/api/news" : "/api/ai");
+    resources.set(page, { data, checked });
+  } catch {
+    resources.set(page, { data: prior?.data, checked, error: true });
+  }
+  if (activePage() === page) renderResearch(page);
+}
+
+function instruments(data) {
+  const ordered = [...data.positions, ...data.fills, ...data.market.watch, ...(data.decisions ?? [])];
+  return new Map(ordered.filter(item => item.asset).map(item => [item.asset, item.symbol]));
+}
+
+function renderInstrument(engine, data) {
+  const assets = instruments(data);
+  if (!assets.has(selected[engine])) selected[engine] = assets.keys().next().value;
+  const control = byId("instrument-select");
+  if (control.dataset.engine !== engine || control.options.length !== assets.size ||
+      Array.from(control.options).some(option => assets.get(option.value) !== option.textContent)) {
+    control.replaceChildren(...Array.from(assets, ([asset, name]) => new Option(name, asset)));
+    control.dataset.engine = engine;
+  }
+  control.disabled = !assets.size;
+  if (selected[engine]) control.value = selected[engine];
+  const key = engine + "/" + selected[engine];
+  const entry = resources.get(key);
+  drawPriceChart(entry?.data, +byId("chart-period").value, number, labels[engine].currency);
+  if (entry?.error) byId("price-empty").textContent = "Grafik kaynağına ulaşılamadı.";
+  if (selected[engine]) loadPrice(engine, selected[engine], key);
+}
+
+async function loadPrice(engine, asset, key) {
+  const prior = resources.get(key);
+  if (priceRequest === key || Date.now() - (prior?.checked ?? 0) < 9500) return;
+  priceRequest = key;
+  try {
+    const params = new URLSearchParams({ engine, asset });
+    resources.set(key, { data: await json("/api/chart?" + params), checked: Date.now() });
+  } catch {
+    resources.set(key, { ...prior, error: true, checked: Date.now() });
+  } finally {
+    if (priceRequest === key) priceRequest = null;
+    if (activePage() === engine && selected[engine] === asset && dataset) renderInstrument(engine, dataset[engine]);
+  }
+}
+
+function selectInstrument(engine, asset, scroll) {
+  selected[engine] = asset;
+  byId("fill-detail").textContent = "İşlem etiketini seçerek gerçekleşme fiyatını inceleyebilirsin.";
+  renderInstrument(engine, dataset[engine]);
+  if (scroll) {
+    byId("instrument-card").scrollIntoView({ block: "start", behavior: "instant" });
+    byId("instrument-title").focus({ preventScroll: true });
+  }
 }
 
 function listRisk(risk) {
@@ -86,32 +214,47 @@ function tableData(engine, data) {
     headers: ["Varlık", "Yön", "Giriş", "Çıkış değeri / birim", "Teminat", "Açılış"],
     rows: data.positions.map((r) => [r.symbol, direction(r.direction), number(r.entry, 12),
       number(r.mark, 12), number(r.margin), timestamp(r.opened)]),
+    assets: data.positions.map((r) => r.asset), assetColumn: 0,
     empty: "Açık paper pozisyonu bulunmuyor.",
   };
   if (table === "fills") return {
     headers: ["Zaman", "Varlık", "İşlem", "Yön", "Dolum", "Ücret", "Net K/Z", "Gerekçe"],
     rows: data.fills.map((r) => [timestamp(r.ts), r.symbol, r.action, direction(r.direction),
       number(r.price, 12), number(r.fee), number(r.pnl), r.reason]),
+    assets: data.fills.map((r) => r.asset), assetColumn: 1,
     empty: "Henüz paper işlem kaydı oluşmadı.",
   };
+  if (table === "decisions" && engine === "bealod") {
+    const decisions = data.decisions ?? [];
+    return {
+      headers: ["Zaman", "Varlık", "Havuz evresi", "Strateji gerekçesi", "Giriş riski"],
+      rows: decisions.map((r) => [timestamp(r.decision_at), r.symbol, r.strategy?.phase ?? "—",
+        r.strategy?.reason ?? r.data_status ?? "—", r.risk_status ?? "—"]),
+      assets: decisions.map((r) => r.asset), assetColumn: 1,
+      empty: "Henüz strateji kararı kaydedilmedi.",
+    };
+  }
   if (engine === "etre") return {
     headers: ["Kontrat", "Alış", "Satış", "ETRE yönü", "Son gözlem"],
     rows: data.market.watch.map((r) => [r.symbol, number(r.bid, 8), number(r.ask, 8),
       direction(r.signal), timestamp(r.observed)]),
+    assets: data.market.watch.map((r) => r.asset), assetColumn: 0,
     empty: "Binance USDⓈ-M fiyatı bekleniyor.",
   };
   return {
     headers: ["Varlık", "Doğrulanmış USD", "Fiyat kontrolü", "Giriş riski", "İşlem zamanı",
-      "DEX gözlemi (USD)", "5 dk değişim", "5 dk hacim", "Likidite", "Sinyal", "Mint"],
+      "Havuz evresi", "Strateji gerekçesi", "DEX gözlemi (USD)", "5 dk değişim", "5 dk hacim", "Likidite", "Sinyal", "Mint"],
     rows: data.market.watch.map((r) => [r.symbol, number(r.price, 12), r.data_status ?? "—",
-      r.risk_status ?? "—", timestamp(r.source_at), number(r.dex_price, 12),
+      r.risk_status ?? "—", timestamp(r.source_at), r.strategy?.phase ?? "—", r.strategy?.reason ?? "—",
+      number(r.dex_price, 12),
       r.change == null ? "—" : percent(r.change / 100), number(r.volume),
       number(r.liquidity), direction(r.signal), r.asset]),
+    assets: data.market.watch.map((r) => r.asset), assetColumn: 0,
     empty: "Solana’da kullanılabilir aday bulunamadı.",
   };
 }
 
-function makeTable({ headers, rows, empty }) {
+function makeTable({ headers, rows, empty, assets = [], assetColumn }, engine) {
   if (!rows.length) {
     const message = document.createElement("p");
     message.className = "empty";
@@ -127,24 +270,49 @@ function makeTable({ headers, rows, empty }) {
     head.append(cell);
   }
   const body = view.createTBody();
-  for (const row of rows) {
+  for (const [index, row] of rows.entries()) {
     const tr = body.insertRow();
-    for (const value of row) tr.insertCell().textContent = value;
+    for (const [column, value] of row.entries()) {
+      const cell = tr.insertCell();
+      const asset = assets[index];
+      if (column === assetColumn && asset) {
+        const button = researchNode("button", value, "instrument-link");
+        button.type = "button";
+        button.setAttribute("aria-label", `${value} fiyat grafiğini aç`);
+        button.addEventListener("click", () => selectInstrument(engine, asset, true));
+        cell.append(button);
+      } else {
+        cell.textContent = value;
+      }
+    }
   }
   return view;
 }
 
 function render() {
-  const engine = activeEngine();
+  const engine = activePage();
   const { title, market, currency } = labels[engine];
   byId("title").textContent = title;
   byId("top-engine").textContent = title;
   byId("market").textContent = market;
-  for (const link of document.querySelectorAll("[data-engine]")) {
-    if (link.dataset.engine === engine) link.setAttribute("aria-current", "page");
+  for (const link of document.querySelectorAll("[data-page]")) {
+    if (link.dataset.page === engine) link.setAttribute("aria-current", "page");
     else link.removeAttribute("aria-current");
   }
+  const marketView = marketPage(engine);
+  byId("trading-area").hidden = !marketView;
+  byId("research-area").hidden = marketView;
+  if (!marketView) {
+    renderResearch(engine);
+    loadResearch(engine);
+    return;
+  }
   if (!dataset) return;
+  if (table === "decisions" && engine !== "bealod") table = "watch";
+  for (const button of document.querySelectorAll("[data-table]")) {
+    button.hidden = engine !== "bealod" && button.dataset.table === "decisions";
+    button.setAttribute("aria-pressed", String(button.dataset.table === table));
+  }
   const data = dataset[engine];
   byId("status").textContent = data.market.detail;
   byId("status").dataset.state = data.market.status;
@@ -158,15 +326,14 @@ function render() {
     Number(data.account.realized) > 0 ? "positive" : "";
   byId("position-count").textContent = data.positions.length + " / " + data.risk.max_positions;
   byId("risk-values").replaceChildren(...listRisk(data.risk));
-  byId("table-area").replaceChildren(makeTable(tableData(engine, data)));
+  byId("table-area").replaceChildren(makeTable(tableData(engine, data), engine));
+  renderInstrument(engine, data);
   drawChart(data.history);
 }
 
 async function refresh() {
   try {
-    const response = await fetch("/api/dashboard", { signal: AbortSignal.timeout(8000) });
-    if (!response.ok) throw new Error(response.status);
-    dataset = await response.json();
+    dataset = await json("/api/dashboard");
     byId("notice").hidden = true;
     render();
   } catch {
@@ -187,6 +354,13 @@ for (const button of document.querySelectorAll("[data-table]")) {
   });
 }
 window.addEventListener("hashchange", render);
-window.addEventListener("resize", () => dataset && drawChart(dataset[activeEngine()].history));
+byId("instrument-select").addEventListener("change", (event) => selectInstrument(activePage(), event.target.value, false));
+byId("chart-period").addEventListener("change", () => dataset && renderInstrument(activePage(), dataset[activePage()]));
+window.addEventListener("resize", () => {
+  const engine = activePage();
+  if (!dataset || !marketPage(engine)) return;
+  drawChart(dataset[engine].history);
+  renderInstrument(engine, dataset[engine]);
+});
 render();
 refresh();

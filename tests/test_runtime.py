@@ -1,0 +1,143 @@
+import base64
+import json
+import os
+import subprocess
+import sys
+import tempfile
+import unittest
+from datetime import UTC, datetime
+from email.utils import format_datetime
+from pathlib import Path
+from threading import Thread
+from time import time
+from urllib.error import HTTPError
+from urllib.request import Request, urlopen
+
+from alodbebtc.__main__ import TerminalServer, handler, runtime_lock
+from alodbebtc.bealod_strategy import PoolContext, evaluate
+from alodbebtc.config import ROOT, Settings
+from alodbebtc.markets import D, Quote, Signal, retry_delay
+from alodbebtc.news import News, parse_feed
+from alodbebtc.panel_auth import PanelAuth
+from alodbebtc.paper import Paper
+
+
+class RuntimeTests(unittest.TestCase):
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.root = Path(folder.name)
+        self.data = self.root / "alodbebtc.sqlite3"
+        self.settings = Settings(ROOT / "settings.toml")
+        self.now = int(time())
+        self.ledger = Paper(self.data, self.settings.risks)
+        self.intervals = {"bealod": 30, "etre": 60}
+
+    def test_process_lock_spans_ports_and_releases(self):
+        with runtime_lock(self.root):
+            with self.assertRaisesRegex(ValueError, "başka"):
+                with runtime_lock(self.root):
+                    self.fail("duplicate instance entered")
+        with runtime_lock(self.root):
+            self.assertTrue(self.data.exists())
+
+    def test_restarts_preserve_positions_cash_and_chart(self):
+        signal = {"BTCUSDT": Signal("short", "ETRE test", self.now)}
+        quote = Quote("BTCUSDT", "BTCUSDT", "BTCUSDT", D(99), D(101), self.now - 10,
+                      source_at=self.now - 11)
+        self.ledger.step("etre", [quote], signal, self.now - 10, 60)
+        self.ledger = Paper(self.data, self.settings.risks)
+        self.ledger.step("etre", [quote], signal, self.now - 10, 60)
+        first = self.ledger.chart("etre", "BTCUSDT")
+        self.assertEqual(first["fills"][0]["price"], "99")
+        self.assertEqual(first["points"][0]["price"], "100")
+        self.assertEqual(first["points"][0]["ts"], self.now - 11)
+        self.assertEqual(len(first["fills"]), 1)
+        current = Quote("BTCUSDT", "BTCUSDT", "BTCUSDT", D(88), D(89), self.now, source_at=self.now)
+        self.ledger.step("etre", [current], {"BTCUSDT": Signal("flat", "ETRE test", self.now)}, self.now, 60)
+        result = self.ledger.reconcile()["etre"]
+        self.assertEqual(result["checked_fills"], 2)
+        self.assertEqual(result["status"], "PASS")
+        self.assertGreater(result["calculated"]["realized"], 0)
+        with self.ledger.write() as db:
+            db.execute("UPDATE accounts SET cash='0' WHERE engine='etre'")
+        self.assertEqual(self.ledger.reconcile()["etre"]["status"], "FAIL")
+
+    def test_archive_preserves_rejected_decisions_and_mismatched_source_age(self):
+        signal = {"BTCUSDT": Signal("long", "test", self.now)}
+        quote = Quote("BTCUSDT", "BTCUSDT", "BTCUSDT", D(99), D(101), self.now, source_at=self.now - 17)
+        self.ledger.step("etre", [quote], signal, self.now, 60)
+        self.assertFalse(self.ledger.chart("etre", "BTCUSDT")["points"])
+        self.ledger.step("bealod", [], {}, self.now, 30, watch=[
+            {"asset": "mint", "symbol": "TOKEN", "risk_status": "Fiyat doğrulanamadı"},
+        ])
+        archived = self.ledger.dashboard(self.intervals)["bealod"]["decisions"]
+        self.assertEqual(archived[0]["risk_status"], "Fiyat doğrulanamadı")
+        self.assertFalse(self.ledger.positions("bealod"))
+
+    def test_protected_panel_endpoints_and_read_only_execution(self):
+        auth = PanelAuth(self.root / "panel.password")
+        service = TerminalServer(("127.0.0.1", 0), handler(self.ledger, self.intervals, News(), auth))
+        thread = Thread(target=service.serve_forever, daemon=True)
+        thread.start()
+        self.addCleanup(service.server_close)
+        self.addCleanup(service.shutdown)
+        base = f"http://127.0.0.1:{service.server_port}"
+        with urlopen(base + "/api/health", timeout=3) as result:
+            self.assertEqual(json.load(result)["mode"], "paper")
+        for endpoint in ("/", "/api/dashboard", "/api/news", "/api/chart?engine=etre&asset=BTCUSDT",
+                         "/api/reconcile", "/api/ai"):
+            with self.assertRaises(HTTPError) as error:
+                urlopen(base + endpoint, timeout=3)
+            self.assertEqual(error.exception.code, 401)
+        password = (self.root / "panel.password").read_text().strip()
+        encoded = base64.b64encode(f"operator:{password}".encode()).decode()
+        headers = {"Authorization": f"Basic {encoded}"}
+        with urlopen(Request(base + "/api/reconcile", headers=headers), timeout=3) as result:
+            self.assertEqual(json.load(result)["bealod"]["status"], "PASS")
+        with self.assertRaises(HTTPError) as error:
+            urlopen(Request(base + "/api/orders", method="POST", headers=headers), timeout=3)
+        self.assertEqual(error.exception.code, 405)
+
+    def test_live_mode_rejected_before_initializing_data(self):
+        directory = self.root / "live"
+        result = subprocess.run(
+            [sys.executable, "-m", "alodbebtc", "--data-dir", str(directory)], cwd=ROOT,
+            env={**os.environ, "ALODBEBTC_MODE": "live"}, capture_output=True, text=True, timeout=5,
+        )
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("must be paper", result.stderr)
+        self.assertFalse(directory.exists())
+
+
+class FeaturesTests(unittest.TestCase):
+    def test_strategy_respects_market_lifecycle_and_volume(self):
+        limits = Settings(ROOT / "settings.toml").bealod
+        now = int(time())
+        quote = Quote("MEME", "MEME", "pair", D(1), D(1), now, D(60000), D(5), D(7000), D(".65"))
+        decision = evaluate(quote, PoolContext(now - 600, D(30000), D(8), 25), limits, now)
+        self.assertEqual(decision.phase, "Açılış")
+        self.assertFalse(decision.eligible)
+        context = PoolContext(now - 2700, D(30000), D(8), 25)
+        self.assertTrue(evaluate(quote, context, limits, now).eligible)
+        slow = PoolContext(now - 2700, D(60000), D(8), 25)
+        self.assertEqual(evaluate(quote, slow, limits, now).reason, "Hacim ivmesi yetersiz")
+
+    def test_rss_picks_real_source_domain_and_drops_invalid_records(self):
+        now = int(time())
+        published = format_datetime(datetime.fromtimestamp(now - 60, UTC))
+        raw = f"""<rss><channel>
+          <item><title>Market news</title><link>https://decrypt.co/123</link><pubDate>{published}</pubDate></item>
+          <item><title>Invalid URL</title><link>https://invalid.example/123</link><pubDate>{published}</pubDate></item>
+          <item><title>Missing date</title><link>https://decrypt.co/456</link></item>
+        </channel></rss>""".encode()
+        self.assertEqual([item["url"] for item in parse_feed(raw, "Decrypt", "decrypt.co", now)],
+                         ["https://decrypt.co/123"])
+        with self.assertRaises(ValueError):
+            parse_feed(b"<!DOCTYPE rss><rss/>", "Decrypt", "decrypt.co", now)
+
+    def test_retry_after_supports_seconds_and_http_date(self):
+        self.assertEqual(retry_delay({"Retry-After": "120"}), 120)
+        stamp = format_datetime(datetime.fromtimestamp(time() + 120, UTC))
+        self.assertGreaterEqual(retry_delay({"Retry-After": stamp}), 119)
+        self.assertEqual(retry_delay({"Retry-After": "bogus"}, 90), 90)

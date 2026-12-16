@@ -1,6 +1,6 @@
 import os
 from concurrent.futures import ThreadPoolExecutor
-from dataclasses import dataclass, replace
+from dataclasses import asdict, dataclass, replace
 from datetime import datetime
 from decimal import InvalidOperation
 from itertools import repeat
@@ -9,8 +9,9 @@ from time import time
 from urllib.error import HTTPError
 from urllib.parse import urlsplit
 
+from .bealod_strategy import VERSION, Decision, PoolContext, evaluate
 from .config import MINT
-from .markets import D, Quote, Signal, amount, public_data
+from .markets import D, Quote, Signal, amount, public_data, retry_delay
 
 DEX = "https://api.dexscreener.com"
 GECKO_POOLS = "https://api.geckoterminal.com/api/v2/networks/solana/pools/"
@@ -46,9 +47,8 @@ class Feed:
             return public_data(url, timeout=5, **options)
         except HTTPError as error:
             if error.code in (418, 429):
-                retry = error.headers.get("Retry-After", "")
                 with self.lock:
-                    self.retry_at = max(self.retry_at, time() + (max(60, int(retry)) if retry.isdigit() else 60))
+                    self.retry_at = max(self.retry_at, time() + retry_delay(error.headers))
                 raise DataIssue(f"{self.label} hız sınırı") from None
             raise DataIssue(f"{self.label} HTTP {error.code}") from None
         except (OSError, ValueError):
@@ -59,14 +59,17 @@ class Feed:
 class Candidate:
     quote: Quote
     counter_mint: str
+    context: PoolContext
 
-    def watch(self):
+    def watch(self, decision):
         q = self.quote
+        strategy = {**asdict(decision), **asdict(self.context), "version": VERSION,
+                    "change_5m": q.change, "volume_5m": q.volume, "buy_ratio": q.buy_ratio}
         return {
             "asset": q.asset, "symbol": q.symbol, "observed": q.observed, "dex_price": q.mid,
             "price": None, "source_at": None, "liquidity": q.liquidity, "volume": q.volume,
             "change": q.change, "data_status": "Kontrol sırası", "risk_status": "Beklemede",
-            "signal": None,
+            "signal": None, "strategy": strategy,
         }
 
 
@@ -84,7 +87,7 @@ class BEALOD:
         self.settings = settings
         self.gecko = Feed("GeckoTerminal")
         self.rpc = Feed("Solana RPC")
-        self.rpc_url = os.environ.get("ALODBEBTC_SOLANA_RPC_URL", SOLANA)
+        self.rpc_url = os.environ.get("ALODBEBTC_SOLANA_RPC_URL") or SOLANA
         rpc_location = urlsplit(self.rpc_url)
         if (rpc_location.scheme != "https" or not rpc_location.hostname
                 or rpc_location.username or rpc_location.password or rpc_location.fragment):
@@ -132,11 +135,18 @@ class BEALOD:
             current = pools.get(mint)
             if current is None or candidate.quote.liquidity > current.quote.liquidity:
                 pools[mint] = candidate
-        ranked = sorted(pools.values(), key=lambda item: item.quote.liquidity, reverse=True)
-        ranked.sort(key=lambda item: item.quote.asset not in positions)
-        prioritized = [item for item in ranked if item.quote.asset in positions or self._entry(item.quote)]
-        other = [item for item in ranked if item.quote.asset not in positions and not self._entry(item.quote)]
-        queued = (prioritized + other)[:10]
+        ranked = [
+            (item, Decision("Açık pozisyon", "Çıkış kotasyonu izleniyor")
+             if item.quote.asset in positions
+             else evaluate(item.quote, item.context, self.settings.bealod, observed))
+            for item in pools.values()
+        ]
+        ranked.sort(key=lambda pair: (
+            pair[0].quote.asset not in positions, not pair[1].eligible,
+            -(pair[1].volume_multiple or D(0)) if pair[1].eligible else D(0),
+            -pair[0].quote.liquidity,
+        ))
+        queued = ranked[:10]
         quotes, signals, watch = [], {}, {}
         with ThreadPoolExecutor(max_workers=5) as pool:
             for verified, signal, row in pool.map(self._verify, queued, repeat(positions)):
@@ -145,8 +155,8 @@ class BEALOD:
                     quotes.append(verified)
                 if signal is not None:
                     signals[row["asset"]] = signal
-        for item in ranked:
-            watch.setdefault(item.quote.asset, item.watch())
+        for item, decision in ranked[10:]:
+            watch[item.quote.asset] = item.watch(decision)
         watch.update({mint: row for mint, row in candidates.items() if mint not in watch})
         return quotes, signals, list(watch.values())
 
@@ -162,7 +172,7 @@ class BEALOD:
         liquidity = amount(row["liquidity"]["usd"])
         if price <= 0 or liquidity <= 0:
             raise ValueError("Invalid price or liquidity")
-        volume = change = ratio = None
+        volume = change = ratio = count = None
         try:
             volume = amount(row["volume"]["m5"])
             change = amount(row["priceChange"]["m5"])
@@ -170,16 +180,28 @@ class BEALOD:
             buys, sells = amount(trades["buys"]), amount(trades["sells"])
             if min(volume, buys, sells) < 0 or change < -100 or buys % 1 or sells % 1:
                 raise ValueError("Invalid five-minute statistics")
-            ratio = buys / (buys + sells) if buys + sells else D(0)
+            count = int(buys + sells)
+            ratio = buys / count if count else D(0)
         except DATA_ERRORS:
-            volume = change = ratio = None
+            volume = change = ratio = count = None
         quote = Quote(mint, str(token.get("symbol") or mint[:8])[:22], pair, price, price,
                       observed, liquidity, change, volume, ratio)
-        return Candidate(quote, counter_mint)
+        created = row.get("pairCreatedAt")
+        created = created // 1000 if type(created) is int and created > 0 else None
+        hourly_volume = hourly_change = None
+        try:
+            hourly_volume = amount(row["volume"]["h1"])
+            hourly_change = amount(row["priceChange"]["h1"])
+            if hourly_volume < 0 or hourly_change < -100:
+                raise ValueError("Invalid hourly statistics")
+        except DATA_ERRORS:
+            hourly_volume = hourly_change = None
+        return Candidate(quote, counter_mint, PoolContext(created, hourly_volume, hourly_change, count))
 
-    def _verify(self, candidate, positions):
+    def _verify(self, entry, positions):
+        candidate, decision = entry
         dex = candidate.quote
-        row = candidate.watch()
+        row = candidate.watch(decision)
         try:
             payload = self.gecko.read(f"{GECKO_POOLS}{dex.pair}/trades")
             trade, recent_sell = self._trades(payload, candidate, int(time()))
@@ -194,10 +216,8 @@ class BEALOD:
         row.update(price=trade.price, source_at=trade.stamp, data_status="İşlem fiyatı doğrulandı")
         if dex.asset in positions:
             row["risk_status"] = "Açık pozisyon"
-        elif dex.volume is None:
-            row["risk_status"] = "5 dk verileri eksik"
-        elif not self._entry(dex):
-            row["risk_status"] = "Giriş eşikleri karşılanmadı"
+        elif not decision.eligible:
+            row["risk_status"] = "Giriş koşulu oluşmadı"
         elif recent_sell is None:
             row["risk_status"] = "Yakın zamanda satış doğrulanamadı"
         else:
@@ -212,7 +232,7 @@ class BEALOD:
                 if int(time()) <= verified_until:
                     row.update(risk_status="Giriş kontrolleri geçti", signal="long", signal_until=verified_until)
                     return replace(quote, entry_verified_until=verified_until), Signal(
-                        "long", "Doğrulanmış fiyat · mint ve havuz kontrolleri", int(time())
+                        "long", decision.rule, int(time())
                     ), row
                 row["risk_status"] = "Satış gözleminin geçerlilik süresi doldu"
         return quote, None, row
@@ -303,13 +323,3 @@ class BEALOD:
         if not isinstance(value, str) or not value.isascii() or not value.isdecimal() or len(value) > 20:
             raise ValueError("Invalid raw token units")
         return int(value)
-
-    def _entry(self, quote):
-        limits = self.settings.bealod
-        return (
-            quote.liquidity >= D(limits["minimum_liquidity"])
-            and quote.volume is not None and quote.volume >= D(limits["minimum_volume_5m"])
-            and quote.buy_ratio is not None and quote.buy_ratio >= D(limits["minimum_buy_ratio"])
-            and quote.change is not None
-            and D(limits["minimum_change_5m"]) <= quote.change <= D(limits["maximum_change_5m"])
-        )

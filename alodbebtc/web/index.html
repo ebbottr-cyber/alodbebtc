@@ -6,7 +6,7 @@
   <meta name="theme-color" content="#0b1017">
   <title>ALODBEBTC — AI Crypto Trading Terminal</title>
   <link rel="stylesheet" href="/styles.css">
-  <script src="/app.js" defer></script>
+  <script type="module" src="/app.js"></script>
 </head>
 <body>
   <aside class="rail">
@@ -14,10 +14,13 @@
       <span class="brand-mark" aria-hidden="true">A</span>
       <span><strong>ALODBE<span class="accent">BTC</span></strong><small>AI Crypto Trading Terminal</small></span>
     </a>
-    <nav aria-label="Piyasalar">
+    <nav aria-label="Terminal menüsü">
       <p class="caption">PİYASALAR</p>
-      <a href="#bealod" data-engine="bealod"><span class="engine-icon sol" aria-hidden="true">≋</span><span><strong>BEALOD</strong><small>Solana Meme Coin</small></span></a>
-      <a href="#etre" data-engine="etre"><span class="engine-icon bn" aria-hidden="true">◆</span><span><strong>ETRE</strong><small>Binance USDⓈ-M</small></span></a>
+      <a href="#bealod" data-page="bealod"><span class="engine-icon sol" aria-hidden="true">≋</span><span><strong>BEALOD</strong><small>Solana Meme Coin</small></span></a>
+      <a href="#etre" data-page="etre"><span class="engine-icon bn" aria-hidden="true">◆</span><span><strong>ETRE</strong><small>Binance USDⓈ-M</small></span></a>
+      <p class="caption">ARAŞTIRMA</p>
+      <a href="#haberler" data-page="haberler"><span class="engine-icon neutral" aria-hidden="true">▤</span><strong>Haberler</strong></a>
+      <a href="#yapay-zeka" data-page="yapay-zeka"><span class="engine-icon neutral" aria-hidden="true">◈</span><strong>Yapay zekâ</strong></a>
     </nav>
     <div class="rail-foot"><span class="dot"></span> Otomatik paper trading</div>
   </aside>
@@ -32,12 +35,33 @@
         <div class="market-state"><span id="status" class="state" role="status">Yükleniyor</span><span id="updated">—</span></div>
       </header>
       <p id="notice" role="alert" hidden></p>
+      <div id="research-area" hidden></div>
+      <div id="trading-area">
       <div class="metrics">
         <article><span>Özsermaye</span><strong id="equity">—</strong></article>
         <article><span>Kullanılabilir bakiye</span><strong id="cash">—</strong></article>
         <article><span>Gerçekleşen K/Z</span><strong id="pnl">—</strong></article>
         <article><span>Açık pozisyon</span><strong id="position-count">—</strong></article>
       </div>
+      <section class="card instrument" id="instrument-card" aria-labelledby="instrument-title">
+        <header>
+          <h2 id="instrument-title" tabindex="-1">Fiyat ve paper işlemler</h2>
+          <div class="chart-controls">
+            <select id="instrument-select" aria-label="Grafik varlığı"></select>
+            <select id="chart-period" aria-label="Grafik dönemi">
+              <option value="3600">1 saat</option>
+              <option value="21600">6 saat</option>
+              <option value="172800" selected>48 saat</option>
+            </select>
+          </div>
+        </header>
+        <div class="price-plot">
+          <canvas id="price-chart" role="img" aria-label="Piyasa fiyatı ve gerçekleşen paper işlemler" hidden></canvas>
+          <div id="price-markers"></div>
+          <p id="price-empty" class="empty" role="status">İlk fiyat gözlemi bekleniyor.</p>
+        </div>
+        <p id="fill-detail" class="fill-detail" aria-live="polite">İşlem etiketini seçerek gerçekleşme fiyatını inceleyebilirsin.</p>
+      </section>
       <div class="panels">
         <section class="card performance">
           <header><h2>Özsermaye geçmişi</h2><span>Son 48 saat</span></header>
@@ -56,9 +80,11 @@
           <button data-table="watch" aria-pressed="true">Piyasa taraması</button>
           <button data-table="positions" aria-pressed="false">Açık pozisyonlar</button>
           <button data-table="fills" aria-pressed="false">İşlem geçmişi</button>
+          <button data-table="decisions" aria-pressed="false">Strateji kararları</button>
         </div>
         <div id="table-area" class="table-area"><p class="empty">Piyasa verisi yükleniyor.</p></div>
       </section>
+      </div>
     </div>
   </main>
 </body>

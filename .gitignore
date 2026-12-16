@@ -2,3 +2,9 @@ __pycache__/
 .venv/
 var/
 .env
+panel.password
+runtime.lock
+*.sqlite3
+*.sqlite3-shm
+*.sqlite3-wal
+dist/

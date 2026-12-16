@@ -1,0 +1,9 @@
+*
+!Dockerfile
+!settings.toml
+!alodbebtc/
+!alodbebtc/**
+!etre/
+!etre/**
+**/__pycache__
+**/*.pyc

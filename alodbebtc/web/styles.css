@@ -90,3 +90,49 @@ tr:last-child td { border-bottom: 0; }
   .heading { align-items: start; }
   .market-state { max-width: 48%; }
 }
+
+.neutral { background: #192c3f; color: #a6c9ee; }
+.instrument { margin-top: 14px; }
+.chart-controls { display: flex; gap: 6px; min-width: 0; }
+.chart-controls select {
+  max-width: 135px; color: var(--text); background: var(--bg);
+  border: 1px solid var(--line); border-radius: 5px; padding: 5px;
+  font: inherit; font-size: 12px;
+}
+.price-plot { min-height: 270px; position: relative; display: grid; place-items: center; }
+.price-plot canvas { height: 270px; }
+.price-marker {
+  position: absolute; transform: translate(-50%, -50%); z-index: 1;
+  width: 9px; height: 9px; border-radius: 50%; padding: 0;
+  border: 1px solid var(--bg); background: var(--green); color: var(--green);
+}
+.price-marker.short { background: var(--red); color: var(--red); }
+.price-marker[data-action="Kapanış"] { border-color: currentColor; background: var(--bg); }
+.price-marker span {
+  display: block; position: absolute; bottom: 7px; left: 50%; transform: translateX(-50%);
+  font-size: 9px; font-weight: 800; line-height: 1.35; white-space: nowrap;
+  padding: 1px 3px; background: var(--bg); border-radius: 3px;
+}
+.price-marker.short span { bottom: auto; top: 7px; }
+.price-marker:hover, .price-marker:focus-visible { z-index: 3; }
+.fill-detail { margin: 0; padding: 8px 16px 11px; border-top: 1px solid var(--line); color: var(--muted); font-size: 12px; }
+.instrument-link { background: none; border: 0; padding: 0; color: #a2dbff; text-align: left; }
+.instrument-link:hover { text-decoration: underline; }
+.research-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+.research-grid article { padding: 15px 16px; }
+.research-grid p { color: var(--muted); margin-bottom: 0; }
+.research-grid .caption { margin: 0 0 6px; }
+.research-note { color: var(--muted); margin: 0 0 16px; }
+.news-list { margin-top: 14px; }
+.news-list article { padding: 12px 17px; border-bottom: 1px solid var(--line); }
+.news-list article:last-child { border-bottom: 0; }
+.news-list a { display: inline-block; font-weight: 650; }
+.news-list a:hover { color: var(--green); text-decoration: underline; }
+.news-meta { display: block; margin-top: 3px; color: var(--muted); font-size: 12px; }
+.activity-head { overflow-x: auto; white-space: nowrap; }
+@media (max-width: 650px) {
+  nav { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  nav .caption { display: none; }
+  .research-grid { grid-template-columns: 1fr; }
+  .instrument header { align-items: start; flex-wrap: wrap; }
+}

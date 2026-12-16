@@ -2,6 +2,8 @@ import json
 import subprocess
 import sys
 from dataclasses import dataclass
+from datetime import UTC, datetime
+from email.utils import parsedate_to_datetime
 from decimal import Decimal, InvalidOperation
 from time import time
 from urllib.parse import urlencode
@@ -11,6 +13,19 @@ from .config import ROOT
 
 BINANCE = "https://fapi.binance.com"
 D = Decimal
+
+
+def retry_delay(headers, default=60):
+    value = (headers or {}).get("Retry-After", "")
+    if value.isascii() and value.isdecimal() and len(value) < 10:
+        return max(default, int(value))
+    try:
+        deadline = parsedate_to_datetime(value)
+        if deadline.tzinfo is None:
+            deadline = deadline.replace(tzinfo=UTC)
+        return max(default, int((deadline - datetime.now(UTC)).total_seconds()) + 1)
+    except (ValueError, TypeError, OverflowError):
+        return default
 
 
 def amount(value):
@@ -76,12 +91,13 @@ class ETRE:
                 continue
             try:
                 bid, ask = amount(row["bidPrice"]), amount(row["askPrice"])
-                if not 0 < bid <= ask or not 0 <= observed * 1000 - int(row["time"]) <= 15000:
+                stamp = int(row["time"])
+                if not 0 < bid <= ask or not 0 <= observed * 1000 - stamp <= 15000:
                     continue
             except (KeyError, ValueError, InvalidOperation, TypeError):
                 continue
             symbol = row["symbol"]
-            quotes.append(Quote(symbol, symbol, symbol, bid, ask, observed))
+            quotes.append(Quote(symbol, symbol, symbol, bid, ask, observed, source_at=stamp // 1000))
 
         cycle = observed // 86400 * 86400
         if self.cycle != cycle:

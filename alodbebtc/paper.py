@@ -44,30 +44,93 @@ CREATE TABLE IF NOT EXISTS market_state (
 """
 
 
+V3_SCHEMA = """
+CREATE TABLE strategy_decisions (
+    engine TEXT NOT NULL, observed INTEGER NOT NULL, asset TEXT NOT NULL, snapshot TEXT NOT NULL,
+    PRIMARY KEY(engine, observed, asset)
+);
+CREATE TABLE price_observations (
+    engine TEXT NOT NULL, asset TEXT NOT NULL, ts INTEGER NOT NULL, pair TEXT NOT NULL,
+    observed INTEGER NOT NULL, source TEXT NOT NULL, bid TEXT NOT NULL, ask TEXT NOT NULL,
+    liquidity TEXT, price TEXT NOT NULL, PRIMARY KEY(engine, asset, ts, pair)
+);
+CREATE TABLE ledger_baselines (
+    engine TEXT PRIMARY KEY, through_fill INTEGER NOT NULL, cash TEXT NOT NULL,
+    margin TEXT NOT NULL, realized TEXT NOT NULL, fees TEXT NOT NULL
+);
+CREATE TABLE ledger_events (
+    fill_id INTEGER PRIMARY KEY REFERENCES fills(id), engine TEXT NOT NULL, cash TEXT NOT NULL,
+    margin TEXT NOT NULL, realized TEXT NOT NULL, fee TEXT NOT NULL, entry_fee TEXT NOT NULL
+);
+CREATE INDEX ledger_events_engine ON ledger_events(engine, fill_id);
+"""
+CHART_RETENTION = 2 * 86400
+DB_ID = 0x41425443
+DB_VERSION = 3
+
+
 class Paper:
     def __init__(self, path, risks):
         self.path = path
         self.risks = risks
         path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
         with closing(self.connect()) as db, db:
-            version = db.execute("PRAGMA user_version").fetchone()[0]
-            app_id = db.execute("PRAGMA application_id").fetchone()[0]
-            if version != 0 and (app_id != 0x41425443 or version not in {1, 2}):
-                raise ValueError("ALODBEBTC database identity or schema mismatch")
+            version = self.check_schema(db)
             if version == 0:
-                if db.execute("SELECT 1 FROM sqlite_master LIMIT 1").fetchone():
-                    raise ValueError("ALODBEBTC requires a new database")
-                db.executescript("BEGIN IMMEDIATE;\n" + SCHEMA +
-                                 "\nPRAGMA application_id=1094865987; PRAGMA user_version=2; COMMIT;")
-            if version == 1:
-                # V1 marks came from a single source and cannot be used as verified prices.
-                db.execute("BEGIN IMMEDIATE")
-                db.execute("UPDATE positions SET mark=NULL, marked=NULL WHERE engine='bealod'")
-                db.execute("PRAGMA user_version=2")
-                db.commit()
+                db.executescript("BEGIN IMMEDIATE;\n" + SCHEMA + V3_SCHEMA +
+                                 f"\nPRAGMA application_id={DB_ID}; PRAGMA user_version={DB_VERSION}; COMMIT;")
+            elif version < DB_VERSION:
+                db.executescript("BEGIN IMMEDIATE;\n" + V3_SCHEMA +
+                                 ("UPDATE positions SET mark=NULL, marked=NULL WHERE engine='bealod';\n"
+                                  if version == 1 else "") +
+                                 f"PRAGMA user_version={DB_VERSION}; COMMIT;")
             db.execute("PRAGMA journal_mode=WAL")
             db.executemany("INSERT OR IGNORE INTO accounts(engine, seed, cash) VALUES (?, ?, ?)",
                            [(engine, str(risk.capital), str(risk.capital)) for engine, risk in risks.items()])
+            for account in db.execute("SELECT * FROM accounts").fetchall():
+                engine = account["engine"]
+                if db.execute("SELECT 1 FROM ledger_baselines WHERE engine=?", (engine,)).fetchone():
+                    continue
+                margin = self.money_sum(db, "SELECT margin FROM positions WHERE engine=?", (engine,))
+                fees = self.money_sum(db, "SELECT fee FROM fills WHERE engine=?", (engine,))
+                last = db.execute("SELECT COALESCE(MAX(id), 0) FROM fills WHERE engine=?", (engine,)).fetchone()[0]
+                db.execute("INSERT INTO ledger_baselines VALUES (?, ?, ?, ?, ?, ?)",
+                           (engine, last, account["cash"], str(margin), account["realized"], str(fees)))
+
+    @staticmethod
+    def check_schema(db):
+        version = db.execute("PRAGMA user_version").fetchone()[0]
+        app_id = db.execute("PRAGMA application_id").fetchone()[0]
+        if version == 0:
+            if app_id or db.execute("SELECT 1 FROM sqlite_master LIMIT 1").fetchone():
+                raise ValueError("ALODBEBTC requires a new database")
+        elif app_id != DB_ID or not 1 <= version <= DB_VERSION:
+            raise ValueError("ALODBEBTC database identity or schema mismatch")
+        return version
+
+    def strategy_stats(self):
+        with closing(self.connect()) as db:
+            return {
+                "decisions": db.execute(
+                    "SELECT COUNT(*) FROM strategy_decisions WHERE engine='bealod'"
+                ).fetchone()[0],
+                "paper_closes": db.execute(
+                    "SELECT COUNT(*) FROM fills WHERE engine='bealod' AND action='Kapanış'"
+                ).fetchone()[0],
+            }
+
+    def chart(self, engine, asset):
+        cutoff = int(time()) - CHART_RETENTION
+        with closing(self.connect()) as db:
+            points = [dict(row) for row in db.execute("""
+                SELECT ts, pair, price FROM price_observations
+                WHERE engine=? AND asset=? AND ts>=? ORDER BY ts, pair
+                """, (engine, asset, cutoff))]
+            fills = [dict(row) for row in db.execute("""
+                SELECT ts, action, direction, price, qty, pnl FROM fills
+                WHERE engine=? AND asset=? AND ts>=? ORDER BY ts, id
+                """, (engine, asset, cutoff))]
+        return {"points": points, "fills": fills}
 
     def connect(self):
         db = sqlite3.connect(self.path, timeout=5)
@@ -98,11 +161,10 @@ class Paper:
         return max(ZERO, D(position["margin"]) + raw)
 
     def step(self, engine, quotes, signals, now, interval, warming=False, watch=None):
+        source_age = PRICE_MAX_AGE if engine == "bealod" else 15
         quotes = [quote for quote in quotes if 0 <= now - quote.observed <= STALE_SECONDS
-                  and (engine != "bealod" or (
-                      quote.source_at is not None and 0 <= now - quote.source_at <= PRICE_MAX_AGE
-                      and quote.liquidity is not None and quote.liquidity > 0
-                  ))]
+                  and quote.source_at is not None and 0 <= now - quote.source_at <= source_age
+                  and (engine != "bealod" or (quote.liquidity is not None and quote.liquidity > 0))]
         prices = {quote.asset: quote for quote in quotes}
         risk = self.risks[engine]
         with self.write() as db:
@@ -136,7 +198,8 @@ class Paper:
                     pnl = proceeds - D(row["margin"]) - D(row["open_fee"])
                     cash += proceeds
                     realized += pnl
-                    self.record(db, engine, row, "Kapanış", exit_price, qty, effective_fee, pnl, reason, now)
+                    self.record(db, engine, row, "Kapanış", exit_price, qty, effective_fee, pnl, reason, now,
+                                cash=proceeds, margin=-D(row["margin"]), entry_fee=D(row["open_fee"]))
                     db.execute("DELETE FROM positions WHERE engine=? AND asset=?", (engine, asset))
                     closed.add(asset)
                 else:
@@ -192,7 +255,8 @@ class Paper:
                                 str(self.fill_price(quote, signal.side == "short", notional)),
                                 quote.source_at if engine == "bealod" else quote.observed, str(floor)))
                     self.record(db, engine, {"asset": quote.asset, "symbol": quote.symbol,
-                                "direction": signal.side}, "Açılış", entry, qty, fee, None, signal.rule, now)
+                                "direction": signal.side}, "Açılış", entry, qty, fee, None, signal.rule, now,
+                                cash=-margin-fee, margin=margin, entry_fee=fee)
                     opened[quote.asset] = {"margin": margin}
                     cash -= margin + fee
                     margin_used += margin
@@ -225,6 +289,16 @@ class Paper:
                                     risk_status="Fiyat doğrulanamadı")
                     elif item.get("signal") and item["asset"] not in eligible:
                         item.update(signal=None, risk_status="Satış gözleminin geçerlilik süresi doldu")
+            db.executemany("INSERT OR IGNORE INTO price_observations VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)", [
+                (engine, quote.asset, quote.source_at,
+                 quote.pair, quote.observed, "GeckoTerminal + DEX Screener" if engine == "bealod" else "Binance USD-M",
+                 str(quote.bid), str(quote.ask), str(quote.liquidity) if quote.liquidity is not None else None,
+                 str(quote.mid))
+                for quote in quotes
+            ])
+            db.executemany("INSERT INTO strategy_decisions VALUES (?, ?, ?, ?)", [
+                (engine, now, item["asset"], json.dumps(item, default=str)) for item in watch
+            ])
             self.state(db, engine, status, detail, now, watch)
             value = self.equity(db, engine, cash, now, self.mark_age(engine, interval))
             if value is not None:
@@ -262,11 +336,65 @@ class Paper:
         return None
 
     @staticmethod
-    def record(db, engine, row, action, price, qty, fee, pnl, reason, now):
-        db.execute("""INSERT INTO fills (engine, asset, symbol, action, direction, price, qty, fee, pnl, reason, ts)
-                      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
-                   (engine, row["asset"], row["symbol"], action, row["direction"], str(price), str(qty),
-                    str(fee), str(pnl) if pnl is not None else None, reason, now))
+    def record(db, engine, row, action, price, qty, fee, pnl, reason, now, *, cash, margin, entry_fee):
+        cursor = db.execute("""INSERT INTO fills (engine, asset, symbol, action, direction, price, qty, fee, pnl, reason, ts)
+                              VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                            (engine, row["asset"], row["symbol"], action, row["direction"], str(price), str(qty),
+                             str(fee), str(pnl) if pnl is not None else None, reason, now))
+        db.execute("INSERT INTO ledger_events VALUES (?, ?, ?, ?, ?, ?, ?)",
+                   (cursor.lastrowid, engine, str(cash), str(margin), str(pnl or ZERO), str(fee), str(entry_fee)))
+
+    @staticmethod
+    def money_sum(db, query, params):
+        return sum((D(row[0]) for row in db.execute(query, params)), ZERO)
+
+    def reconcile(self):
+        result = {}
+        with closing(self.connect()) as db, db:
+            db.execute("BEGIN")
+            for baseline in db.execute("SELECT * FROM ledger_baselines").fetchall():
+                engine = baseline["engine"]
+                totals = {key: D(baseline[key]) for key in ("cash", "margin", "realized", "fees")}
+                invalid = []
+                events = db.execute("""
+                    SELECT f.id, f.action, f.fee AS fill_fee, f.pnl, e.cash, e.margin, e.realized, e.fee, e.entry_fee
+                    FROM fills f LEFT JOIN ledger_events e ON e.fill_id=f.id AND e.engine=f.engine
+                    WHERE f.engine=? AND f.id>? ORDER BY f.id
+                    """, (engine, baseline["through_fill"]))
+                count = 0
+                for event in events:
+                    count += 1
+                    if event["cash"] is None:
+                        invalid.append(event["id"])
+                        continue
+                    cash, margin, pnl, fee, entry_fee = (
+                        D(event[key]) for key in ("cash", "margin", "realized", "fee", "entry_fee")
+                    )
+                    totals["cash"] += cash
+                    totals["margin"] += margin
+                    totals["realized"] += pnl
+                    totals["fees"] += fee
+                    opening = event["action"] == "Açılış"
+                    valid = (
+                        (margin > 0 and cash == -margin-fee and pnl == 0
+                         and fee == entry_fee and event["pnl"] is None) if opening else
+                        (margin < 0 and cash >= 0 and pnl == cash+margin-entry_fee
+                         and event["pnl"] is not None and pnl == D(event["pnl"]))
+                    )
+                    if not valid or fee != D(event["fill_fee"]) or min(fee, entry_fee) < 0:
+                        invalid.append(event["id"])
+                account = db.execute("SELECT cash, realized FROM accounts WHERE engine=?", (engine,)).fetchone()
+                actual = {
+                    "cash": D(account["cash"]), "realized": D(account["realized"]),
+                    "margin": self.money_sum(db, "SELECT margin FROM positions WHERE engine=?", (engine,)),
+                    "fees": self.money_sum(db, "SELECT fee FROM fills WHERE engine=?", (engine,)),
+                }
+                result[engine] = {
+                    "status": "PASS" if not invalid and totals == actual else "FAIL",
+                    "from_after_fill": baseline["through_fill"], "checked_fills": count,
+                    "invalid_fills": invalid[:50], "calculated": totals, "recorded": actual,
+                }
+        return result
 
     @staticmethod
     def mark_age(engine, interval):
@@ -319,4 +447,11 @@ class Paper:
                     "history": [dict(row) for row in db.execute(
                         "SELECT * FROM equity WHERE engine=? ORDER BY bucket", (engine,))],
                 }
+                if engine == "bealod":
+                    result[engine]["decisions"] = [
+                        {**json.loads(row["snapshot"]), "decision_at": row["observed"]}
+                        for row in db.execute(
+                            "SELECT observed, snapshot FROM strategy_decisions WHERE engine='bealod' ORDER BY observed DESC, asset LIMIT 100"
+                        )
+                    ]
         return result

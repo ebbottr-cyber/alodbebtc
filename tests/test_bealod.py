@@ -11,7 +11,7 @@ from unittest.mock import patch
 from alodbebtc.bealod import BEALOD, DEX, TOKEN_PROGRAMS
 from alodbebtc.config import ROOT, Settings
 from alodbebtc.markets import D, Quote, Signal
-from alodbebtc.paper import Paper
+from alodbebtc.paper import DB_VERSION, Paper
 
 MINT = "A" * 38 + "pump"
 PAIR = "B" * 44
@@ -26,8 +26,8 @@ class BEALODMarketTests(unittest.TestCase):
         self.pool = {
             "chainId": "solana", "baseToken": {"address": MINT, "symbol": "MEME"},
             "quoteToken": {"address": COUNTER}, "pairAddress": PAIR, "priceUsd": "0.01",
-            "liquidity": {"usd": "75000"}, "volume": {"m5": 6000},
-            "priceChange": {"m5": "3"}, "txns": {"m5": {"buys": 90, "sells": 30}},
+            "liquidity": {"usd": "75000"}, "volume": {"m5": 6000, "h1": 30000},
+            "priceChange": {"m5": "3", "h1": "8"}, "pairCreatedAt": (self.now - 2700) * 1000, "txns": {"m5": {"buys": 90, "sells": 30}},
         }
         self.mint_info = {
             "isInitialized": True, "mintAuthority": None, "freezeAuthority": None, "supply": "1000",
@@ -116,7 +116,7 @@ class BEALODMarketTests(unittest.TestCase):
         quotes, signals, rows = self.poll()
         self.assertFalse(signals)
         self.assertIsNone(quotes[0].buy_ratio)
-        self.assertEqual(rows[0]["risk_status"], "5 dk verileri eksik")
+        self.assertEqual(rows[0]["strategy"]["reason"], "5 dk veya 1 saat verisi eksik")
         quotes, signals, _ = self.poll({MINT: PAIR})
         self.assertEqual(quotes[0].mid, D("0.0102"))
         self.assertFalse(signals)
@@ -157,10 +157,14 @@ class BEALODLedgerTests(unittest.TestCase):
     def test_migration_invalidates_v1_price_and_leaves_position(self):
         self.ledger.step("bealod", [self.quote], self.signal, self.now, 30)
         with closing(sqlite3.connect(self.path)) as db:
+            db.execute("DROP TABLE strategy_decisions")
+            db.execute("DROP TABLE price_observations")
+            db.execute("DROP TABLE ledger_baselines")
+            db.execute("DROP TABLE ledger_events")
             db.execute("PRAGMA user_version=1")
         Paper(self.path, self.settings.risks)
         with closing(sqlite3.connect(self.path)) as db:
-            self.assertEqual(db.execute("PRAGMA user_version").fetchone(), (2,))
+            self.assertEqual(db.execute("PRAGMA user_version").fetchone(), (DB_VERSION,))
             self.assertEqual(db.execute("SELECT asset, mark, marked FROM positions").fetchone(),
                              (MINT, None, None))
 

@@ -3,25 +3,33 @@ import json
 import logging
 import mimetypes
 import os
+import signal
+import sqlite3
 import subprocess
+from contextlib import closing, contextmanager
 from decimal import InvalidOperation
+from logging.handlers import RotatingFileHandler
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from threading import Event, Thread
 from time import time
 from urllib.error import HTTPError
-from urllib.parse import urlsplit
+from urllib.parse import parse_qs, urlsplit
 
 from .bealod import BEALOD
 from .config import ROOT, Settings
-from .markets import ETRE
+from .markets import ETRE, retry_delay
+from .news import News
 from .paper import Paper
+from .panel_auth import PanelAuth
 
 WEB = ROOT / "alodbebtc" / "web"
-PAGES = {"/": "index.html", "/app.js": "app.js", "/styles.css": "styles.css"}
+PAGES = {"/": "index.html", "/app.js": "app.js", "/styles.css": "styles.css",
+         "/price-chart.mjs": "price-chart.mjs"}
 
 
 def poll(engine, adapter, interval, paper, stop):
+    failures = 0
     while not stop.is_set():
         wait = interval
         try:
@@ -31,27 +39,65 @@ def poll(engine, adapter, interval, paper, stop):
                 quotes, signals, watch = adapter.poll(positions)
             else:
                 quotes, signals = adapter.poll(positions)
-            paper.step(engine, quotes, signals, int(time()), interval,
-                       warming=engine == "etre" and not signals, watch=watch)
+            if not stop.is_set():
+                paper.step(engine, quotes, signals, int(time()), interval,
+                           warming=engine == "etre" and not signals, watch=watch)
+            failures = 0
         except HTTPError as error:
             logging.warning("%s market data HTTP %s", engine, error.code)
             paper.failed(engine, f"Piyasa kaynağı HTTP {error.code} döndürdü", int(time()))
-            if error.code in {418, 429}:
-                retry = error.headers.get("Retry-After", "")
-                wait = max(60, int(retry)) if retry.isdigit() else 300
+            failures += 1
+            wait = retry_delay(error.headers, max(60, interval)) if error.code in {418, 429} else (
+                max(interval, min(300, interval * 2 ** min(failures, 4)))
+            )
         except (OSError, ValueError, InvalidOperation, KeyError, TypeError, subprocess.SubprocessError):
             logging.exception("%s market data or simulator failed", engine)
             paper.failed(engine, "Veri okuması veya simülasyon döngüsü başarısız", int(time()))
+            failures += 1
+            wait = max(interval, min(300, interval * 2 ** min(failures, 4)))
         stop.wait(wait)
 
 
-def handler(paper, intervals):
+AI_STAGES = [
+    {"name": "LightGBM", "version": "V2.3", "status": "Etiketli veri bekliyor",
+     "detail": "Yeterli etiketli paper sonucu biriktiğinde başarı olasılığı modeli eğitilecek."},
+    {"name": "River Online ML", "version": "V2.4", "status": "Planlandı",
+     "detail": "Yeni piyasa verileri ve sonradan oluşan sonuç etiketleriyle sürekli öğrenme."},
+    {"name": "Bağımsız Akademi", "version": "V2.5", "status": "Planlandı",
+     "detail": "Strateji karşılaştırması, eğitim, backtest ve shadow trading."},
+]
+
+
+def handler(paper, intervals, news, auth):
     class Handler(BaseHTTPRequestHandler):
+        timeout = 10
+
         def do_GET(self):
-            route = urlsplit(self.path).path
+            request = urlsplit(self.path)
+            route = request.path
+            if route == "/api/health":
+                self.json({"status": "running", "mode": "paper"})
+                return
+            if not auth.allows(self.headers.get("Authorization")):
+                self.respond(401, b"Authentication required", "text/plain",
+                             challenge='Basic realm="ALODBEBTC", charset="UTF-8"')
+                return
             if route == "/api/dashboard":
-                payload = json.dumps(paper.dashboard(intervals), default=str).encode()
-                self.respond(200, payload, "application/json")
+                self.json(paper.dashboard(intervals))
+            elif route == "/api/news":
+                self.json(news.snapshot())
+            elif route == "/api/ai":
+                self.json({"stages": AI_STAGES, "stats": paper.strategy_stats()})
+            elif route == "/api/reconcile":
+                self.json(paper.reconcile())
+            elif route == "/api/chart":
+                params = parse_qs(request.query)
+                engine = params.get("engine", [""])[0]
+                asset = params.get("asset", [""])[0]
+                if engine not in intervals or not asset or len(asset) > 44:
+                    self.send_error(400)
+                    return
+                self.json({**paper.chart(engine, asset), "gap": intervals[engine] * 3})
             elif route in PAGES:
                 path = WEB / PAGES[route]
                 media = mimetypes.guess_type(path)[0]
@@ -59,12 +105,17 @@ def handler(paper, intervals):
             else:
                 self.respond(404, b"Not found", "text/plain")
 
+        def json(self, value):
+            self.respond(200, json.dumps(value, default=str).encode(), "application/json")
+
         def do_POST(self):
             self.send_error(405)
 
-        def respond(self, status, body, media):
+        def respond(self, status, body, media, challenge=None):
             self.send_response(status)
             self.send_header("Content-Type", media)
+            if challenge:
+                self.send_header("WWW-Authenticate", challenge)
             self.send_header("Content-Length", str(len(body)))
             self.send_header("Cache-Control", "no-store")
             self.send_header("X-Content-Type-Options", "nosniff")
@@ -79,30 +130,94 @@ def handler(paper, intervals):
     return Handler
 
 
+@contextmanager
+def runtime_lock(directory):
+    directory.mkdir(mode=0o700, parents=True, exist_ok=True)
+    with closing(sqlite3.connect(directory / "runtime.lock", timeout=0)) as lock:
+        try:
+            lock.execute("BEGIN EXCLUSIVE")
+        except sqlite3.OperationalError as error:
+            if error.sqlite_errorcode in {sqlite3.SQLITE_BUSY, sqlite3.SQLITE_LOCKED}:
+                raise ValueError("Bu veri dizininde başka bir ALODBEBTC süreci çalışıyor") from None
+            raise
+        yield
+
+
+class TerminalServer(ThreadingHTTPServer):
+    workers = ()
+
+    def service_actions(self):
+        if any(not worker.is_alive() for worker in self.workers):
+            raise RuntimeError("ALODBEBTC arka plan görevi durdu")
+
+
+def terminate(_signal, _frame):
+    raise KeyboardInterrupt
+
+
 def main():
     parser = argparse.ArgumentParser(description="ALODBEBTC — AI Crypto Trading Terminal")
     parser.add_argument("--host", default="127.0.0.1")
     parser.add_argument("--port", default=3000, type=int)
     parser.add_argument("--config", type=Path, default=ROOT / "settings.toml")
+    parser.add_argument("--data-dir", type=Path, default=ROOT / "var")
+    parser.add_argument("--log-file", type=Path)
+    parser.add_argument("--check", action="store_true", help="Kurulumu ve yapılandırmayı ağ erişimi olmadan doğrula")
     args = parser.parse_args()
     if os.environ.get("ALODBEBTC_MODE", "paper") != "paper":
         parser.error("ALODBEBTC_MODE must be paper")
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
-    settings = Settings(args.config)
+    database = args.data_dir / "alodbebtc.sqlite3"
+    try:
+        settings = Settings(args.config)
+        adapters = {"bealod": BEALOD(settings), "etre": ETRE(settings)}
+        if not 0 <= args.port <= 65535:
+            raise ValueError("Geçersiz port")
+        if args.check:
+            if args.data_dir.exists() and not args.data_dir.is_dir():
+                raise ValueError("Veri yolu bir dizin olmalıdır")
+            if database.exists():
+                with closing(sqlite3.connect(database.resolve().as_uri() + "?mode=ro", uri=True)) as db:
+                    Paper.check_schema(db)
+            if any(not (WEB / page).is_file() for page in PAGES.values()):
+                raise ValueError("Panel dosyaları eksik")
+            if not (ROOT / "etre" / "strategy.py").is_file():
+                raise ValueError("ETRE motoru eksik")
+            print("ALODBEBTC paper kurulumu doğrulandı.")
+            return
+    except (OSError, ValueError, KeyError, InvalidOperation, TypeError, sqlite3.Error) as error:
+        parser.error(str(error))
+
     intervals = {"bealod": settings.polling["solana_seconds"], "etre": settings.polling["binance_seconds"]}
     stop = Event()
-    with ThreadingHTTPServer((args.host, args.port), BaseHTTPRequestHandler) as server:
-        paper = Paper(ROOT / "var" / "alodbebtc.sqlite3", settings.risks)
-        server.RequestHandlerClass = handler(paper, intervals)
-        for engine, adapter in (("bealod", BEALOD(settings)), ("etre", ETRE(settings))):
-            Thread(target=poll, args=(engine, adapter, intervals[engine], paper, stop), daemon=True).start()
-        logging.info("ALODBEBTC paper terminal listening on %s:%s", args.host, args.port)
-        try:
-            server.serve_forever()
-        except KeyboardInterrupt:
-            pass
-        finally:
-            stop.set()
+    news = News()
+    signal.signal(signal.SIGTERM, terminate)
+    try:
+        with TerminalServer((args.host, args.port), BaseHTTPRequestHandler) as server, runtime_lock(args.data_dir):
+            paper = Paper(database, settings.risks)
+            auth = PanelAuth(args.data_dir / "panel.password")
+            if args.log_file is not None:
+                log = RotatingFileHandler(args.log_file, maxBytes=2_000_000, backupCount=3, encoding="utf-8")
+                log.setFormatter(logging.Formatter("%(asctime)s %(levelname)s %(message)s"))
+                logging.getLogger().addHandler(log)
+            server.RequestHandlerClass = handler(paper, intervals, news, auth)
+            server.workers = [
+                Thread(name=engine, target=poll, args=(engine, adapter, intervals[engine], paper, stop), daemon=True)
+                for engine, adapter in adapters.items()
+            ] + [Thread(name="news", target=news.run, args=(stop,), daemon=True)]
+            for worker in server.workers:
+                worker.start()
+            logging.info("ALODBEBTC paper terminal listening on %s:%s", args.host, server.server_port)
+            try:
+                server.serve_forever()
+            finally:
+                stop.set()
+                for worker in server.workers:
+                    worker.join(timeout=20)
+    except KeyboardInterrupt:
+        pass
+    except (OSError, ValueError, sqlite3.Error) as error:
+        parser.error(str(error))
 
 
 if __name__ == "__main__":
