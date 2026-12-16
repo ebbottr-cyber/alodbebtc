@@ -20,7 +20,7 @@ Port değiştirmek için `ALODBEBTC_BIND_PORT`, Solana RPC sağlayıcısı için
 Veri yedeğini SQLite online backup ile al. Aşağıdaki komutlar yalnızca bu uygulamanın konteyneri ve veri volume’ü üzerinde çalışır.
 
 ```sh
-docker compose exec terminal python -c "import sqlite3; a=sqlite3.connect('/app/var/alodbebtc.sqlite3'); b=sqlite3.connect('/app/var/backup.sqlite3'); a.backup(b); b.close(); a.close()"
+docker compose exec terminal python -m alodbebtc --backup /app/var/backup.sqlite3
 docker compose cp terminal:/app/var/backup.sqlite3 ./alodbebtc-backup.sqlite3
 ```
 

@@ -1,4 +1,5 @@
 import json
+import os
 import sqlite3
 from contextlib import closing, contextmanager
 from dataclasses import asdict
@@ -132,6 +133,22 @@ class Paper:
                 WHERE engine=? AND asset=? AND ts>=? ORDER BY ts, id
                 """, (engine, asset, cutoff))]
         return {"points": points, "fills": fills}
+
+    @staticmethod
+    def backup(source, destination):
+        if not source.is_file():
+            raise ValueError("Yedeklenecek paper defteri bulunamadı")
+        with closing(sqlite3.connect(source, timeout=5)) as current:
+            current.execute("PRAGMA query_only=ON")
+            Paper.check_schema(current)
+            fd = os.open(destination, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
+            os.close(fd)
+            try:
+                with closing(sqlite3.connect(destination)) as backup:
+                    current.backup(backup)
+            except Exception:
+                destination.unlink(missing_ok=True)
+                raise
 
     def connect(self):
         db = sqlite3.connect(self.path, timeout=5)

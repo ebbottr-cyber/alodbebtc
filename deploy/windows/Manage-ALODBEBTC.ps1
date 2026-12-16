@@ -27,7 +27,7 @@ function Save-Manifest($Value) {
     $temp = "$Manifest.tmp"
     $Value | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath $temp -Encoding UTF8
     if (Test-Path -LiteralPath $Manifest) {
-        [IO.File]::Replace($temp, $Manifest, $null)
+        [IO.File]::Replace($temp, $Manifest, "$Manifest.previous")
     } else {
         [IO.File]::Move($temp, $Manifest)
     }
@@ -156,9 +156,10 @@ try {
     if ($previous -and (Test-Path -LiteralPath $database)) {
         $backupName = 'backup-' + [Guid]::NewGuid().ToString('N') + '.sqlite3'
         $flatCopy = Join-Path $scratch $backupName
-        Invoke-Checked $Python @('-c',
-            'import sqlite3,sys; a=sqlite3.connect(sys.argv[1]); a.execute("PRAGMA query_only=ON"); b=sqlite3.connect(sys.argv[2]); a.backup(b); b.close(); a.close()',
-            $database, $flatCopy)
+        Push-Location $release
+        try {
+            Invoke-Checked $Python @('-m', 'alodbebtc', '--data-dir', $snapshot, '--config', $Config, '--backup', $flatCopy)
+        } finally { Pop-Location }
         $backup = Join-Path $State $backupName
         Copy-Item -LiteralPath $flatCopy -Destination $backup
     }

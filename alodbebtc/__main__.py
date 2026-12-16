@@ -170,7 +170,9 @@ def main():
     parser.add_argument("--config", type=Path, default=ROOT / "settings.toml")
     parser.add_argument("--data-dir", type=Path, default=ROOT / "var")
     parser.add_argument("--log-file", type=Path)
-    parser.add_argument("--check", action="store_true", help="Kurulumu ve yapılandırmayı ağ erişimi olmadan doğrula")
+    maintenance = parser.add_mutually_exclusive_group()
+    maintenance.add_argument("--check", action="store_true", help="Kurulumu ve yapılandırmayı ağ erişimi olmadan doğrula")
+    maintenance.add_argument("--backup", type=Path, help="Paper defterini yeni bir SQLite dosyasına yedekle")
     args = parser.parse_args()
     if os.environ.get("ALODBEBTC_MODE", "paper") != "paper":
         parser.error("ALODBEBTC_MODE must be paper")
@@ -181,6 +183,9 @@ def main():
         adapters = {"bealod": BEALOD(settings), "etre": ETRE(settings)}
         if not 0 <= args.port <= 65535:
             raise ValueError("Geçersiz port")
+        if args.backup is not None:
+            Paper.backup(database, args.backup)
+            return
         if args.check:
             if args.data_dir.exists() and not args.data_dir.is_dir():
                 raise ValueError("Veri yolu bir dizin olmalıdır")

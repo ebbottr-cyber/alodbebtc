@@ -86,6 +86,14 @@ class RuntimeTests(unittest.TestCase):
         self.assertEqual(archived[0]["risk_status"], "Fiyat doğrulanamadı")
         self.assertFalse(self.ledger.positions("bealod"))
 
+    def test_backup_is_consistent_and_does_not_overwrite(self):
+        destination = self.root / "backup.sqlite3"
+        Paper.backup(self.data, destination)
+        copied = Paper(destination, self.settings.risks)
+        self.assertEqual(copied.reconcile(), self.ledger.reconcile())
+        with self.assertRaises(FileExistsError):
+            Paper.backup(self.data, destination)
+
     def test_protected_panel_endpoints_and_read_only_execution(self):
         auth = PanelAuth(self.root / "panel.password")
         service = TerminalServer(("127.0.0.1", 0), handler(self.ledger, self.intervals, News(), auth))
