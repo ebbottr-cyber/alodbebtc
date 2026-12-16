@@ -11,7 +11,7 @@
 | Paper defteri mutabakatı | PASS | Otomatik testte açılış, kapanış, ücret ve kasıtlı nakit tutarsızlığı sınandı. Bulut defterinde üç ETRE dolumu mutabık. Canlı taramada BEALOD dolumu oluşmadı. Eski veritabanları için mutabakat migration anındaki bakiyeden sonraki dolumları kapsar. |
 | Grafik, Haberler ve AI görünümü | PASS | 390 px Chromium testinde gerçek ETRE paper dolumuyla grafik işaretinin zamanı ve fiyatı, kaynak bağlantılı RSS haberleri ve LightGBM, River, Akademi durum ekranı doğrulandı. |
 | Windows ZIP paket bütünlüğü | PASS | ZIP üretildi ve arşiv testi yapıldı. |
-| Windows Server 2022 servis kurulum/güncelleme/geri alma | FAIL | Yerel doğrulama Linux üzerinde yapıldı. UTF-8 düzeltmesinin ardından Windows üzerinde ilk kurulum çalıştı. Güncelleme öncesi WAL şema kontrolü durdurulan uygulama üzerinde yeniden sınanıyor. |
+| Windows Server 2022 servis kurulum/güncelleme/geri alma | FAIL | Yerel doğrulama Linux üzerinde yapıldı. UTF-8 düzeltmesinin ardından Windows üzerinde ilk kurulum çalıştı. Windows, servis hesabının WAL dosyasını yönetici sürecinde doğrudan açamadı. Şema kontrolünü ve tutarlı yedeği durdurulmuş defterin ayrı kopyası üzerinden sınayan çalışma devam ediyor. |
 | Tailscale erişimi ve cihaz erişim politikası | NOT_RUN | Bu test ortamı bir kullanıcı tailnet’ine bağlanmadı. |
 
 ## Bekleyen aşamalar

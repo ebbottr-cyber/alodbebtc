@@ -10,7 +10,6 @@
 - [x] Paper hesaplarında nakit, teminat, ücret ve gerçekleşen PnL mutabakatı.
 - [x] Kimlik doğrulamalı panel, loopback varsayılanı ve otomatik paper Compose kurulumu.
 - [ ] Windows Server 2022 üzerinde kurulum, güncelleme, yeniden başlatma ve geri alma kabul testi. Paketleyici ve servis betiği hazırlanmıştır.
-- [ ] Gerçek Tailscale ağı üzerinden yetkili erişim kabul testi.
 
 ## Aşama 2 — BEALOD V2.2
 

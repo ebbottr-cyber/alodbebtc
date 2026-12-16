@@ -63,6 +63,16 @@ function Start-And-Verify {
     throw "ALODBEBTC did not pass its startup checks. See $State\terminal.log"
 }
 
+function Copy-StoppedLedger([string]$Target) {
+    New-Item -ItemType Directory -Path $Target -Force | Out-Null
+    $ledger = Join-Path $State 'alodbebtc.sqlite3'
+    if (-not (Test-Path -LiteralPath $ledger)) { return }
+    Copy-Item -LiteralPath $ledger -Destination (Join-Path $Target 'alodbebtc.sqlite3')
+    if (Test-Path -LiteralPath "$ledger-wal") {
+        Copy-Item -LiteralPath "$ledger-wal" -Destination (Join-Path $Target 'alodbebtc.sqlite3-wal')
+    }
+}
+
 function Stop-OwnedTask {
     if ((Get-ScheduledTask -TaskName $TaskName).State -ne 'Running') { return }
     Stop-ScheduledTask -TaskName $TaskName
@@ -127,20 +137,24 @@ try {
 } finally { Pop-Location }
 
 $backup = $null
-if ($previous) {
-    Stop-OwnedTask
-}
+$scratch = Join-Path ([IO.Path]::GetTempPath()) ('alodbebtc-' + [Guid]::NewGuid().ToString('N'))
+$snapshot = Join-Path $scratch 'pre-update'
+if ($previous) { Stop-OwnedTask }
 try {
+    Copy-StoppedLedger $snapshot
     Push-Location $release
     try {
-        Invoke-Checked $Python @('-m', 'alodbebtc', '--data-dir', $State, '--config', $Config, '--check')
+        Invoke-Checked $Python @('-m', 'alodbebtc', '--data-dir', $snapshot, '--config', $Config, '--check')
     } finally { Pop-Location }
-    $database = Join-Path $State 'alodbebtc.sqlite3'
+    $database = Join-Path $snapshot 'alodbebtc.sqlite3'
     if ($previous -and (Test-Path -LiteralPath $database)) {
-        $backup = Join-Path $State ('backup-' + [Guid]::NewGuid().ToString('N') + '.sqlite3')
+        $backupName = 'backup-' + [Guid]::NewGuid().ToString('N') + '.sqlite3'
+        $flatCopy = Join-Path $scratch $backupName
         Invoke-Checked $Python @('-c',
             'import sqlite3,sys; a=sqlite3.connect(sys.argv[1]); a.execute("PRAGMA query_only=ON"); b=sqlite3.connect(sys.argv[2]); a.backup(b); b.close(); a.close()',
-            $database, $backup)
+            $database, $flatCopy)
+        $backup = Join-Path $State $backupName
+        Copy-Item -LiteralPath $flatCopy -Destination $backup
     }
     Register-Terminal $release
     Start-And-Verify
@@ -150,9 +164,11 @@ try {
     if ($previous) {
         $restore = $previous.Current
         Stop-OwnedTask
+        $recover = Join-Path $scratch 'recovery-check'
+        Copy-StoppedLedger $recover
         Push-Location $restore
         try {
-            & $Python -m alodbebtc --data-dir $State --config $Config --check
+            & $Python -m alodbebtc --data-dir $recover --config $Config --check
             $compatible = $LASTEXITCODE -eq 0
         } finally { Pop-Location }
         if ($compatible) {
@@ -169,6 +185,8 @@ try {
         }
     }
     throw
+} finally {
+    if (Test-Path -LiteralPath $scratch) { Remove-Item -LiteralPath $scratch -Recurse -Force }
 }
 Write-Host "ALODBEBTC is listening on http://127.0.0.1:$Port"
 Write-Host "User: operator. Password file: $State\panel.password"
