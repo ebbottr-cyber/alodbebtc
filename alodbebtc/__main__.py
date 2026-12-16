@@ -6,6 +6,7 @@ import os
 import signal
 import sqlite3
 import subprocess
+import sys
 from contextlib import closing, contextmanager
 from decimal import InvalidOperation
 from logging.handlers import RotatingFileHandler
@@ -156,6 +157,9 @@ def terminate(_signal, _frame):
 
 
 def main():
+    for stream in (sys.stdout, sys.stderr):
+        if hasattr(stream, "reconfigure"):
+            stream.reconfigure(encoding="utf-8", errors="backslashreplace")
     parser = argparse.ArgumentParser(description="ALODBEBTC — AI Crypto Trading Terminal")
     parser.add_argument("--host", default="127.0.0.1")
     parser.add_argument("--port", default=3000, type=int)

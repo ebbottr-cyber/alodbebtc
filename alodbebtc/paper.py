@@ -87,6 +87,7 @@ class Paper:
             db.execute("PRAGMA journal_mode=WAL")
             db.executemany("INSERT OR IGNORE INTO accounts(engine, seed, cash) VALUES (?, ?, ?)",
                            [(engine, str(risk.capital), str(risk.capital)) for engine, risk in risks.items()])
+            db.execute("CREATE INDEX IF NOT EXISTS fills_engine_asset ON fills(engine, asset, id)")
             for account in db.execute("SELECT * FROM accounts").fetchall():
                 engine = account["engine"]
                 if db.execute("SELECT 1 FROM ledger_baselines WHERE engine=?", (engine,)).fetchone():
@@ -389,12 +390,35 @@ class Paper:
                     "margin": self.money_sum(db, "SELECT margin FROM positions WHERE engine=?", (engine,)),
                     "fees": self.money_sum(db, "SELECT fee FROM fills WHERE engine=?", (engine,)),
                 }
+                invalid_positions = self.position_differences(db, engine)
                 result[engine] = {
-                    "status": "PASS" if not invalid and totals == actual else "FAIL",
+                    "status": "PASS" if not invalid and not invalid_positions and totals == actual else "FAIL",
+                    "invalid_positions": invalid_positions[:50],
                     "from_after_fill": baseline["through_fill"], "checked_fills": count,
                     "invalid_fills": invalid[:50], "calculated": totals, "recorded": actual,
                 }
         return result
+
+    @staticmethod
+    def position_differences(db, engine):
+        positions = {row["asset"]: row for row in db.execute(
+            "SELECT * FROM positions WHERE engine=?", (engine,)
+        )}
+        expected = {row["asset"]: row for row in db.execute("""
+            SELECT f.asset, f.price, f.qty, f.direction, f.fee, e.margin
+            FROM fills f LEFT JOIN ledger_events e ON e.fill_id=f.id
+            WHERE f.action='Açılış' AND f.id IN (
+                SELECT MAX(id) FROM fills WHERE engine=? GROUP BY asset
+            )
+            """, (engine,))}
+        invalid = set(positions) ^ set(expected)
+        for asset in positions.keys() & expected.keys():
+            position, fill = positions[asset], expected[asset]
+            if (position["direction"] != fill["direction"] or D(position["qty"]) != D(fill["qty"])
+                    or D(position["entry"]) != D(fill["price"]) or D(position["open_fee"]) != D(fill["fee"])
+                    or (fill["margin"] is not None and D(position["margin"]) != D(fill["margin"]))):
+                invalid.add(asset)
+        return sorted(invalid)
 
     @staticmethod
     def mark_age(engine, interval):

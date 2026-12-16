@@ -63,6 +63,17 @@ class RuntimeTests(unittest.TestCase):
             db.execute("UPDATE accounts SET cash='0' WHERE engine='etre'")
         self.assertEqual(self.ledger.reconcile()["etre"]["status"], "FAIL")
 
+    def test_reconciliation_detects_position_quantity_corruption(self):
+        signal = {"ETHUSDT": Signal("long", "test", self.now)}
+        quote = Quote("ETHUSDT", "ETHUSDT", "ETHUSDT", D(100), D(100), self.now, source_at=self.now)
+        self.ledger.step("etre", [quote], signal, self.now, 60)
+        self.assertEqual(self.ledger.reconcile()["etre"]["status"], "PASS")
+        with self.ledger.write() as db:
+            db.execute("UPDATE positions SET qty='999' WHERE engine='etre'")
+        report = self.ledger.reconcile()["etre"]
+        self.assertEqual(report["status"], "FAIL")
+        self.assertEqual(report["invalid_positions"], ["ETHUSDT"])
+
     def test_archive_preserves_rejected_decisions_and_mismatched_source_age(self):
         signal = {"BTCUSDT": Signal("long", "test", self.now)}
         quote = Quote("BTCUSDT", "BTCUSDT", "BTCUSDT", D(99), D(101), self.now, source_at=self.now - 17)
