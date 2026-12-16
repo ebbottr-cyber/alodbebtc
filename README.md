@@ -2,6 +2,10 @@
 
 Binance USDⓈ-M ve Solana Meme Coin için bağımsız, otomatik paper trading terminali. Panel piyasa taramasını, paper bakiyesini, açık pozisyonları, işlem geçmişini, risk limitlerini ve özsermaye geçmişini gösterir. Piyasa verisi yoksa durum panelde görünür.
 
+## Geliştirme yol haritası
+
+[BEALOD V2.1–V2.5 zorunlu geliştirme planı](ROADMAP.md) veri güvenliğinden bağımsız Akademi’ye kadar beş sürümü kapsar.
+
 ## Çalıştırma
 
 Python 3.12+ yeterlidir. Uygulama Python standart kütüphanesini kullanır.

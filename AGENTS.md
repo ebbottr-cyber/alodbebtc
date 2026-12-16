@@ -7,3 +7,4 @@
 - Çalışma ortamı, konfigürasyon, SQLite defteri ve risk yönetimi projeye özeldir.
 - Yalnızca otomatik paper trading. Gerçek emir, cüzdan imzası ve transfer yasaktır.
 - Mevcut projeler ve VPS servisleri korunur.
+- BEALOD V2.1–V2.5, [zorunlu geliştirme yol haritasına](ROADMAP.md) göre geliştirilir.
