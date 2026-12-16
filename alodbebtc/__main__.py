@@ -64,8 +64,12 @@ AI_STAGES = [
      "detail": "Yeterli etiketli paper sonucu biriktiğinde başarı olasılığı modeli eğitilecek."},
     {"name": "River Online ML", "version": "V2.4", "status": "Planlandı",
      "detail": "Yeni piyasa verileri ve sonradan oluşan sonuç etiketleriyle sürekli öğrenme."},
+    {"name": "Optuna", "version": "Aşama 4", "status": "Planlandı",
+     "detail": "Strateji ve model parametrelerinin zaman sıralı doğrulamayla optimizasyonu."},
+    {"name": "SHAP", "version": "Aşama 4", "status": "Planlandı",
+     "detail": "Eğitilen modelin kararlarına özellik katkısı açıklaması."},
     {"name": "Bağımsız Akademi", "version": "V2.5", "status": "Planlandı",
-     "detail": "Strateji karşılaştırması, eğitim, backtest ve shadow trading."},
+     "detail": "Qlib ve VectorBT ile araştırma, backtest, strateji karşılaştırması ve shadow trading."},
 ]
 
 

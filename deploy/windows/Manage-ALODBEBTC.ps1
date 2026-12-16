@@ -128,8 +128,13 @@ if (-not (Test-Path -LiteralPath $Config)) {
     Copy-Item -LiteralPath (Join-Path $Package 'settings.toml') -Destination $Config
 }
 Invoke-Checked 'icacls.exe' @($Root, '/grant', '*S-1-5-19:(OI)(CI)RX')
+$operatorSid = [Security.Principal.WindowsIdentity]::GetCurrent().User.Value
 Invoke-Checked 'icacls.exe' @($State, '/inheritance:r', '/grant:r',
-    '*S-1-5-18:(OI)(CI)F', '*S-1-5-32-544:(OI)(CI)F', '*S-1-5-19:(OI)(CI)M', '/T')
+    '*S-1-5-18:(OI)(CI)F', '*S-1-5-32-544:(OI)(CI)F', '*S-1-5-19:(OI)(CI)M',
+    "*${operatorSid}:(OI)(CI)F")
+Get-ChildItem -LiteralPath $State -File | ForEach-Object {
+    Invoke-Checked 'icacls.exe' @($_.FullName, '/grant:r', "*${operatorSid}:F")
+}
 
 Push-Location $release
 try {
@@ -137,6 +142,7 @@ try {
 } finally { Pop-Location }
 
 $backup = $null
+$startedNew = $false
 $scratch = Join-Path ([IO.Path]::GetTempPath()) ('alodbebtc-' + [Guid]::NewGuid().ToString('N'))
 $snapshot = Join-Path $scratch 'pre-update'
 if ($previous) { Stop-OwnedTask }
@@ -157,6 +163,7 @@ try {
         Copy-Item -LiteralPath $flatCopy -Destination $backup
     }
     Register-Terminal $release
+    $startedNew = $true
     Start-And-Verify
     Save-Manifest @{ Current = $release; Previous = $(if ($previous) { $previous.Current } else { $null });
         Port = $Port; Python = $Python; Backup = $backup }
@@ -164,13 +171,16 @@ try {
     if ($previous) {
         $restore = $previous.Current
         Stop-OwnedTask
-        $recover = Join-Path $scratch 'recovery-check'
-        Copy-StoppedLedger $recover
-        Push-Location $restore
-        try {
-            & $Python -m alodbebtc --data-dir $recover --config $Config --check
-            $compatible = $LASTEXITCODE -eq 0
-        } finally { Pop-Location }
+        $compatible = -not $startedNew
+        if ($startedNew) {
+            $recover = Join-Path $scratch 'recovery-check'
+            Copy-StoppedLedger $recover
+            Push-Location $restore
+            try {
+                & $Python -m alodbebtc --data-dir $recover --config $Config --check
+                $compatible = $LASTEXITCODE -eq 0
+            } finally { Pop-Location }
+        }
         if ($compatible) {
             Register-Terminal $restore
             Start-And-Verify
