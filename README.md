@@ -27,9 +27,15 @@ node --check alodbebtc/web/app.js
 | Motor | Piyasa verisi | Otomasyon |
 | --- | --- | --- |
 | ETRE | Binance USDⓈ-M genel kitap kotasyonu ve kapanmış saatlik mumlar | Orijinal ETRE trend oyu 7, 14 ve 30 günlük karşılaştırma yapar. UTC gün başındaki mumlarla long, short veya nötr yön verir. Kitap alış ve satış fiyatları paper dolumda kullanılır. |
-| BEALOD | DEX Screener Solana havuzları | Hacim, likidite, alış oranı ve beş dakikalık fiyat hareketi birlikte değerlendirilir. Kâr alma, zarar durdurma ve süre sınırı paper çıkışını yönetir. Boş `mints` ayarı genel token boost listesinden pump.fun adaylarını alır. |
+| BEALOD V2.1 | DEX Screener, GeckoTerminal, Solana RPC | Hacim, likidite, alış oranı ve beş dakikalık fiyat hareketi birlikte değerlendirilir. Kâr alma, zarar durdurma ve süre sınırı paper çıkışını yönetir. Boş `mints` ayarı genel token boost listesinden pump.fun adaylarını alır. |
 
-BEALOD, likiditesi en yüksek uygun havuzu seçer ve açık pozisyonları giriş havuzuyla eşler. Ücret ve likiditeye bağlı fiyat kayması modellenir. Mint son eki aday bulma filtresidir. Havuz güvenliği, sahip yoğunluğu, gerçekleşebilir swap ve işlem önceliği doğrulanmaz. DEX gözlem zamanı, kaynağın okunduğu zamandır. Kaynağın kotasyon üretim zamanı bilinmediği için gecikme modeli yaklaşık kalır.
+### BEALOD V2.1 veri ve risk kontrolleri
+
+- BEALOD, aday için DEX Screener’daki likiditesi en yüksek havuzu seçer. Açık pozisyon, giriş havuzuna bağlı kalır. Paper fiyatı aynı havuzdaki ve aynı token çiftindeki GeckoTerminal işlemlerinden alınır. Anomali işareti olan işlemler, 120 saniyeden eski işlemler ve 5 USD altındaki işlemler fiyat doğrulamasında kabul edilmez. İki kaynaktaki fiyat farkı %10’u aşarsa paper fiyatı kullanılamaz.
+- Yeni giriş için geçerli beş dakikalık istatistikler, yakın zamanda doğrulanmış bir satış ve Solana RPC risk kontrolleri gerekir. Mint veya dondurma yetkisi, metadata dışındaki Token-2022 uzantıları, tek token hesabında %20’den fazla ya da en büyük 10 hesapta toplam %50’den fazla arz yoğunlaşması girişi engeller. Eksik veri veya kaynak hız sınırı da girişi kapatır. Yoğunlaşma hesabı token hesapları üzerindendir. Havuz ve saklama hesapları bu orana dahildir.
+- Panel, doğrulanmış fiyatı, kaynak işlem zamanını, DEX gözlemini ve engel gerekçesini gösterir. Geçerli fiyatı veya yeterli likiditesi olmayan açık pozisyonun değerlemesi beklemeye alınır. Simüle çıkış için aynı havuzda doğrulanmış fiyat ve yeterli likidite gerekir.
+- Varsayılan risk verisi kaynağı Solana’nın genel RPC’sidir. Gerekirse süreç ortamındaki `ALODBEBTC_SOLANA_RPC_URL` ile bir HTTPS RPC sağlayıcısı kullanılabilir. Rug kontrolleri risk göstergelerine dayanır. Likidite kilidi, cüzdan sahipliği ve swap gerçekleşebilirliği bu veriyle doğrulanmaz. Ücret ve likiditeye bağlı kayma simüle edilir.
+
 
 ETRE, Binance uyarlamasında ayrı paper teminatı, simüle kaldıraç, komisyon, stop ve yaklaşık likidasyon kullanır. Binance kontrat kademeleri, funding, emir defteri derinliği ve emir miktarı adımları bu sürümde modellenmez. BEALOD hesabı USD, ETRE hesabı USDT cinsindendir. Risk limitleri başlangıç sermayesi üzerinden ayrı hesaplanır. Günlük gerçekleşen zarar limiti UTC gününde yeni girişleri durdurur. Fiyat yoksa o pozisyon için dolum üretilmez, mark güncelliğini yitirdiğinde değerleme gizlenir.
 

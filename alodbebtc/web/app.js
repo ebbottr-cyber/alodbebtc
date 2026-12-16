@@ -101,9 +101,12 @@ function tableData(engine, data) {
     empty: "Binance USDⓈ-M fiyatı bekleniyor.",
   };
   return {
-    headers: ["Varlık", "Mint", "Fiyat (USD)", "5 dk değişim", "5 dk hacim", "Likidite", "Sinyal"],
-    rows: data.market.watch.map((r) => [r.symbol, r.asset, number(r.price, 12),
-      r.change == null ? "—" : percent(r.change / 100), number(r.volume), number(r.liquidity), direction(r.signal)]),
+    headers: ["Varlık", "Doğrulanmış USD", "Fiyat kontrolü", "Giriş riski", "İşlem zamanı",
+      "DEX gözlemi (USD)", "5 dk değişim", "5 dk hacim", "Likidite", "Sinyal", "Mint"],
+    rows: data.market.watch.map((r) => [r.symbol, number(r.price, 12), r.data_status ?? "—",
+      r.risk_status ?? "—", timestamp(r.source_at), number(r.dex_price, 12),
+      r.change == null ? "—" : percent(r.change / 100), number(r.volume),
+      number(r.liquidity), direction(r.signal), r.asset]),
     empty: "Solana’da kullanılabilir aday bulunamadı.",
   };
 }

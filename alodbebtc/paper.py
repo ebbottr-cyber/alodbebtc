@@ -5,6 +5,8 @@ from dataclasses import asdict
 from decimal import Decimal
 from time import time
 
+from .bealod import PRICE_MAX_AGE
+
 D = Decimal
 ZERO = D(0)
 STALE_SECONDS = 18
@@ -50,13 +52,19 @@ class Paper:
         with closing(self.connect()) as db, db:
             version = db.execute("PRAGMA user_version").fetchone()[0]
             app_id = db.execute("PRAGMA application_id").fetchone()[0]
-            if version != 0 and (app_id, version) != (0x41425443, 1):
+            if version != 0 and (app_id != 0x41425443 or version not in {1, 2}):
                 raise ValueError("ALODBEBTC database identity or schema mismatch")
             if version == 0:
                 if db.execute("SELECT 1 FROM sqlite_master LIMIT 1").fetchone():
                     raise ValueError("ALODBEBTC requires a new database")
                 db.executescript("BEGIN IMMEDIATE;\n" + SCHEMA +
-                                 "\nPRAGMA application_id=1094865987; PRAGMA user_version=1; COMMIT;")
+                                 "\nPRAGMA application_id=1094865987; PRAGMA user_version=2; COMMIT;")
+            if version == 1:
+                # V1 marks came from a single source and cannot be used as verified prices.
+                db.execute("BEGIN IMMEDIATE")
+                db.execute("UPDATE positions SET mark=NULL, marked=NULL WHERE engine='bealod'")
+                db.execute("PRAGMA user_version=2")
+                db.commit()
             db.execute("PRAGMA journal_mode=WAL")
             db.executemany("INSERT OR IGNORE INTO accounts(engine, seed, cash) VALUES (?, ?, ?)",
                            [(engine, str(risk.capital), str(risk.capital)) for engine, risk in risks.items()])
@@ -89,8 +97,12 @@ class Paper:
         raw = (price - D(position["entry"])) * D(position["qty"]) * sign
         return max(ZERO, D(position["margin"]) + raw)
 
-    def step(self, engine, quotes, signals, now, interval, warming=False):
-        quotes = [quote for quote in quotes if 0 <= now - quote.observed <= STALE_SECONDS]
+    def step(self, engine, quotes, signals, now, interval, warming=False, watch=None):
+        quotes = [quote for quote in quotes if 0 <= now - quote.observed <= STALE_SECONDS
+                  and (engine != "bealod" or (
+                      quote.source_at is not None and 0 <= now - quote.source_at <= PRICE_MAX_AGE
+                      and quote.liquidity is not None and quote.liquidity > 0
+                  ))]
         prices = {quote.asset: quote for quote in quotes}
         risk = self.risks[engine]
         with self.write() as db:
@@ -102,11 +114,17 @@ class Paper:
             opened = {row["asset"]: row for row in db.execute(
                 "SELECT * FROM positions WHERE engine=?", (engine,))}
             closed = set()
+            unavailable = set()
             for asset, row in list(opened.items()):
                 quote = prices.get(asset)
-                if quote is None or quote.pair != row["pair"]:
-                    continue
                 qty = D(row["qty"])
+                if (quote is None or quote.pair != row["pair"]
+                        or (engine == "bealod" and qty * quote.mid > quote.liquidity * D("0.005"))):
+                    unavailable.add(asset)
+                    if engine == "bealod":
+                        db.execute("UPDATE positions SET mark=NULL, marked=NULL WHERE engine=? AND asset=?",
+                                   (engine, asset))
+                    continue
                 exit_price = self.fill_price(quote, row["direction"] == "short", qty * quote.mid)
                 signal = signals.get(asset)
                 reason = self.exit_reason(row, exit_price, signal, now)
@@ -123,7 +141,7 @@ class Paper:
                     closed.add(asset)
                 else:
                     db.execute("UPDATE positions SET mark=?, marked=? WHERE engine=? AND asset=?",
-                               (str(exit_price), quote.observed, engine, asset))
+                               (str(exit_price), quote.source_at if engine == "bealod" else quote.observed, engine, asset))
             for asset in closed:
                 del opened[asset]
 
@@ -131,8 +149,7 @@ class Paper:
             daily_realized = sum((D(row[0]) for row in db.execute(
                 "SELECT pnl FROM fills WHERE engine=? AND ts>=? AND pnl IS NOT NULL", (engine, midnight)
             )), ZERO)
-            missing_prices = any(asset not in prices or prices[asset].pair != row["pair"]
-                                 for asset, row in opened.items())
+            missing_prices = bool(unavailable)
             risk_stop = daily_realized <= -(seed * risk.daily_loss_fraction)
             armed = not (risk.paused or risk_stop or missing_prices)
             margin_used = sum((D(row["margin"]) for row in opened.values()), ZERO)
@@ -141,7 +158,11 @@ class Paper:
                 (engine, now - 86400 if engine == "etre" else now - 300, engine == "etre"),
             )}
             eligible = {quote.asset for quote in quotes if quote.asset in signals
-                        and signals[quote.asset].side in {"long", "short"}}
+                        and signals[quote.asset].side in {"long", "short"}
+                        and (engine != "bealod" or (
+                            signals[quote.asset].side == "long" and quote.entry_verified_until is not None
+                            and now <= quote.entry_verified_until
+                        ))}
             if armed:
                 for quote in quotes:
                     if quote.asset not in eligible or quote.asset in opened or quote.asset in closed:
@@ -169,7 +190,7 @@ class Paper:
                                 str(qty), str(margin), str(fee), str(risk.stop),
                                 str(risk.target) if risk.target else None, expires, now, signal.cycle,
                                 str(self.fill_price(quote, signal.side == "short", notional)),
-                                quote.observed, str(floor)))
+                                quote.source_at if engine == "bealod" else quote.observed, str(floor)))
                     self.record(db, engine, {"asset": quote.asset, "symbol": quote.symbol,
                                 "direction": signal.side}, "Açılış", entry, qty, fee, None, signal.rule, now)
                     opened[quote.asset] = {"margin": margin}
@@ -181,21 +202,31 @@ class Paper:
             if not quotes:
                 status, detail = "no_data", "Kullanılabilir fiyat bulunamadı"
             elif missing_prices:
-                status, detail = "no_data", "Açık pozisyon için fiyat bekleniyor"
+                status, detail = "no_data", "Açık pozisyon için geçerli fiyat ve likidite bekleniyor"
             elif risk_stop:
                 status, detail = "paused", "Günlük gerçekleşen zarar limiti"
             elif risk.paused:
                 status, detail = "paused", "Yeni pozisyon açılışı duraklatıldı"
             elif warming:
                 status, detail = "warming", "ETRE için saatlik mum geçmişi bekleniyor"
-            watch = []
-            for quote in quotes:
-                item = asdict(quote)
-                item["price"] = quote.mid
-                item["signal"] = signals[quote.asset].side if quote.asset in signals else None
-                watch.append(item)
+            if watch is None:
+                watch = []
+                for quote in quotes:
+                    item = asdict(quote)
+                    item["price"] = quote.mid
+                    item["signal"] = signals[quote.asset].side if quote.asset in signals else None
+                    watch.append(item)
+            elif engine == "bealod":
+                for item in watch:
+                    if item["asset"] in unavailable and item["asset"] in prices:
+                        item["risk_status"] = "Çıkış için havuz likiditesi yetersiz"
+                    if item["asset"] not in prices and item.get("source_at") is not None:
+                        item.update(price=None, signal=None, data_status="Fiyatın geçerlilik süresi doldu",
+                                    risk_status="Fiyat doğrulanamadı")
+                    elif item.get("signal") and item["asset"] not in eligible:
+                        item.update(signal=None, risk_status="Satış gözleminin geçerlilik süresi doldu")
             self.state(db, engine, status, detail, now, watch)
-            value = self.equity(db, engine, cash, now, interval)
+            value = self.equity(db, engine, cash, now, self.mark_age(engine, interval))
             if value is not None:
                 db.execute("INSERT OR REPLACE INTO equity VALUES (?, ?, ?)",
                            (engine, now // 300 * 300, str(value)))
@@ -205,6 +236,8 @@ class Paper:
         with self.write() as db:
             prior = db.execute("SELECT updated FROM market_state WHERE engine=?", (engine,)).fetchone()
             if prior is None or prior["updated"] < now:
+                if engine == "bealod":
+                    db.execute("UPDATE positions SET mark=NULL, marked=NULL WHERE engine=?", (engine,))
                 self.state(db, engine, "error", detail, now, [])
 
     @staticmethod
@@ -236,9 +269,13 @@ class Paper:
                     str(fee), str(pnl) if pnl is not None else None, reason, now))
 
     @staticmethod
-    def equity(db, engine, cash, now, interval):
+    def mark_age(engine, interval):
+        return PRICE_MAX_AGE if engine == "bealod" else interval + STALE_SECONDS
+
+    @staticmethod
+    def equity(db, engine, cash, now, max_age):
         for row in db.execute("SELECT * FROM positions WHERE engine=?", (engine,)):
-            if row["mark"] is None or now - row["marked"] > interval + STALE_SECONDS:
+            if row["mark"] is None or now - row["marked"] > max_age:
                 return None
             cash += Paper.mark(row, D(row["mark"]))
         return cash
@@ -256,11 +293,24 @@ class Paper:
                 status["watch"] = json.loads(status["watch"])
                 if state and now - state["updated"] > intervals[engine] + 60:
                     status.update(status="no_data", detail="Piyasa taraması güncel değil", watch=[])
+                if engine == "bealod":
+                    for item in status["watch"]:
+                        source_at = item.get("source_at")
+                        if source_at is not None and now - source_at > PRICE_MAX_AGE:
+                            item.update(price=None, signal=None, data_status="Fiyatın geçerlilik süresi doldu",
+                                        risk_status="Fiyat doğrulanamadı")
+                        elif item.get("signal_until") is not None and now > item["signal_until"]:
+                            item.update(signal=None, risk_status="Satış gözleminin geçerlilik süresi doldu")
+                        elif source_at is None and "data_status" not in item:
+                            # A watch row from the previous version has only an unverified DEX price.
+                            item.update(dex_price=item.get("price"), price=None, signal=None,
+                                        data_status="Doğrulama bekleniyor", risk_status="Giriş kapalı")
                 positions = [dict(row) for row in db.execute("SELECT * FROM positions WHERE engine=?", (engine,))]
+                max_age = self.mark_age(engine, intervals[engine])
                 for row in positions:
-                    if row["marked"] is None or now - row["marked"] > intervals[engine] + STALE_SECONDS:
+                    if row["marked"] is None or now - row["marked"] > max_age:
                         row["mark"] = None
-                equity = self.equity(db, engine, D(account["cash"]), now, intervals[engine])
+                equity = self.equity(db, engine, D(account["cash"]), now, max_age)
                 result[engine] = {
                     "account": account, "equity": equity, "market": status, "positions": positions,
                     "risk": asdict(risk),

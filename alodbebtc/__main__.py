@@ -12,8 +12,9 @@ from time import time
 from urllib.error import HTTPError
 from urllib.parse import urlsplit
 
+from .bealod import BEALOD
 from .config import ROOT, Settings
-from .markets import BEALOD, ETRE
+from .markets import ETRE
 from .paper import Paper
 
 WEB = ROOT / "alodbebtc" / "web"
@@ -24,9 +25,14 @@ def poll(engine, adapter, interval, paper, stop):
     while not stop.is_set():
         wait = interval
         try:
-            quotes, signals = adapter.poll(paper.positions(engine))
+            positions = paper.positions(engine)
+            watch = None
+            if engine == "bealod":
+                quotes, signals, watch = adapter.poll(positions)
+            else:
+                quotes, signals = adapter.poll(positions)
             paper.step(engine, quotes, signals, int(time()), interval,
-                       warming=engine == "etre" and not signals)
+                       warming=engine == "etre" and not signals, watch=watch)
         except HTTPError as error:
             logging.warning("%s market data HTTP %s", engine, error.code)
             paper.failed(engine, f"Piyasa kaynağı HTTP {error.code} döndürdü", int(time()))
@@ -83,10 +89,11 @@ def main():
         parser.error("ALODBEBTC_MODE must be paper")
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
     settings = Settings(args.config)
-    paper = Paper(ROOT / "var" / "alodbebtc.sqlite3", settings.risks)
     intervals = {"bealod": settings.polling["solana_seconds"], "etre": settings.polling["binance_seconds"]}
     stop = Event()
-    with ThreadingHTTPServer((args.host, args.port), handler(paper, intervals)) as server:
+    with ThreadingHTTPServer((args.host, args.port), BaseHTTPRequestHandler) as server:
+        paper = Paper(ROOT / "var" / "alodbebtc.sqlite3", settings.risks)
+        server.RequestHandlerClass = handler(paper, intervals)
         for engine, adapter in (("bealod", BEALOD(settings)), ("etre", ETRE(settings))):
             Thread(target=poll, args=(engine, adapter, intervals[engine], paper, stop), daemon=True).start()
         logging.info("ALODBEBTC paper terminal listening on %s:%s", args.host, args.port)

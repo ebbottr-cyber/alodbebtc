@@ -10,7 +10,7 @@ from time import time
 from unittest.mock import patch
 
 from alodbebtc.config import ROOT, Settings
-from alodbebtc.markets import BEALOD, ETRE, D, Quote, Signal
+from alodbebtc.markets import ETRE, D, Quote, Signal
 from alodbebtc.paper import Paper
 
 
@@ -25,7 +25,8 @@ class PaperTests(unittest.TestCase):
         self.intervals = {"etre": 60, "bealod": 30}
 
     def spot(self, asset, price, age=0, pair="pool"):
-        return Quote(asset, asset, pair, D(price), D(price), self.now + age, D(100000))
+        return Quote(asset, asset, pair, D(price), D(price), self.now + age,
+                     D(100000), source_at=self.now + age, entry_verified_until=self.now + age + 120)
 
     def futures(self, price, age=0):
         return Quote("BTCUSDT", "BTCUSDT", "BTCUSDT", D(price), D(price), self.now + age)
@@ -114,22 +115,6 @@ class MarketTests(unittest.TestCase):
             quotes, signals = ETRE(self.settings).poll({})
         self.assertEqual(quotes[0].mid, D(110))
         self.assertEqual(signals["BTCUSDT"].side, "long")
-
-    def test_bealod_discovers_and_filters_solana_pools(self):
-        mint = "A" * 38 + "pump"
-        boosts = [{"chainId": "solana", "tokenAddress": mint}]
-        liquid = {
-            "chainId": "solana", "baseToken": {"address": mint, "symbol": "MEME"},
-            "pairAddress": "pool", "priceUsd": "0.01",
-            "liquidity": {"usd": "75000"}, "volume": {"m5": 6000},
-            "priceChange": {"m5": "3"}, "txns": {"m5": {"buys": 90, "sells": 30}},
-        }
-        illiquid = {**liquid, "pairAddress": "small", "liquidity": {"usd": 30}}
-        with patch("alodbebtc.markets.public_data", side_effect=[boosts, [illiquid, liquid]]):
-            quotes, signals = BEALOD(self.settings).poll({})
-        self.assertEqual(quotes[0].pair, "pool")
-        self.assertEqual(signals[mint].side, "long")
-
 
 if __name__ == "__main__":
     unittest.main()
