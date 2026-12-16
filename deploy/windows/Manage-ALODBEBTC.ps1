@@ -123,7 +123,7 @@ Invoke-Checked 'icacls.exe' @($State, '/inheritance:r', '/grant:r',
 
 Push-Location $release
 try {
-    Invoke-Checked $Python @('-m', 'alodbebtc', '--data-dir', $State, '--config', $Config, '--check')
+    Invoke-Checked $Python @('-m', 'alodbebtc', '--data-dir', (Join-Path $release 'preflight'), '--config', $Config, '--check')
 } finally { Pop-Location }
 
 $backup = $null
@@ -131,11 +131,15 @@ if ($previous) {
     Stop-OwnedTask
 }
 try {
+    Push-Location $release
+    try {
+        Invoke-Checked $Python @('-m', 'alodbebtc', '--data-dir', $State, '--config', $Config, '--check')
+    } finally { Pop-Location }
     $database = Join-Path $State 'alodbebtc.sqlite3'
     if ($previous -and (Test-Path -LiteralPath $database)) {
         $backup = Join-Path $State ('backup-' + [Guid]::NewGuid().ToString('N') + '.sqlite3')
         Invoke-Checked $Python @('-c',
-            'import sqlite3,sys; from pathlib import Path; a=sqlite3.connect(Path(sys.argv[1]).resolve().as_uri()+"?mode=ro",uri=True); b=sqlite3.connect(sys.argv[2]); a.backup(b); b.close(); a.close()',
+            'import sqlite3,sys; a=sqlite3.connect(sys.argv[1]); a.execute("PRAGMA query_only=ON"); b=sqlite3.connect(sys.argv[2]); a.backup(b); b.close(); a.close()',
             $database, $backup)
     }
     Register-Terminal $release

@@ -16,7 +16,8 @@ let dataset;
 let table = "watch";
 const selected = {};
 const resources = new Map();
-let priceRequest = null;
+const priceRequests = new Set();
+let displayedInstrument;
 
 function activePage() {
   const page = location.hash.slice(1);
@@ -96,7 +97,8 @@ async function loadResearch(page, elapsed = 25000) {
 }
 
 function instruments(data) {
-  const ordered = [...data.positions, ...data.fills, ...data.market.watch, ...(data.decisions ?? [])];
+  const quoted = data.market.watch.filter(item => item.price != null);
+  const ordered = [...data.positions, ...data.fills, ...quoted, ...data.market.watch, ...(data.decisions ?? [])];
   return new Map(ordered.filter(item => item.asset).map(item => [item.asset, item.symbol]));
 }
 
@@ -112,6 +114,10 @@ function renderInstrument(engine, data) {
   control.disabled = !assets.size;
   if (selected[engine]) control.value = selected[engine];
   const key = engine + "/" + selected[engine];
+  if (displayedInstrument !== key) {
+    displayedInstrument = key;
+    byId("fill-detail").textContent = "İşlem etiketini seçerek gerçekleşme fiyatını inceleyebilirsin.";
+  }
   const entry = resources.get(key);
   drawPriceChart(entry?.data, +byId("chart-period").value, number, labels[engine].currency);
   if (entry?.error) byId("price-empty").textContent = "Grafik kaynağına ulaşılamadı.";
@@ -120,15 +126,15 @@ function renderInstrument(engine, data) {
 
 async function loadPrice(engine, asset, key) {
   const prior = resources.get(key);
-  if (priceRequest === key || Date.now() - (prior?.checked ?? 0) < 9500) return;
-  priceRequest = key;
+  if (priceRequests.has(key) || Date.now() - (prior?.checked ?? 0) < 9500) return;
+  priceRequests.add(key);
   try {
     const params = new URLSearchParams({ engine, asset });
     resources.set(key, { data: await json("/api/chart?" + params), checked: Date.now() });
   } catch {
     resources.set(key, { ...prior, error: true, checked: Date.now() });
   } finally {
-    if (priceRequest === key) priceRequest = null;
+    priceRequests.delete(key);
     if (activePage() === engine && selected[engine] === asset && dataset) renderInstrument(engine, dataset[engine]);
   }
 }
@@ -278,6 +284,7 @@ function makeTable({ headers, rows, empty, assets = [], assetColumn }, engine) {
       if (column === assetColumn && asset) {
         const button = researchNode("button", value, "instrument-link");
         button.type = "button";
+        button.dataset.asset = asset;
         button.setAttribute("aria-label", `${value} fiyat grafiğini aç`);
         button.addEventListener("click", () => selectInstrument(engine, asset, true));
         cell.append(button);
@@ -326,7 +333,15 @@ function render() {
     Number(data.account.realized) > 0 ? "positive" : "";
   byId("position-count").textContent = data.positions.length + " / " + data.risk.max_positions;
   byId("risk-values").replaceChildren(...listRisk(data.risk));
-  byId("table-area").replaceChildren(makeTable(tableData(engine, data), engine));
+  const tableArea = byId("table-area");
+  const scrollLeft = tableArea.scrollLeft;
+  const focused = tableArea.contains(document.activeElement) ? document.activeElement.dataset.asset : null;
+  tableArea.replaceChildren(makeTable(tableData(engine, data), engine));
+  tableArea.scrollLeft = scrollLeft;
+  if (focused) {
+    Array.from(tableArea.querySelectorAll("[data-asset]"))
+      .find(node => node.dataset.asset === focused)?.focus({ preventScroll: true });
+  }
   renderInstrument(engine, data);
   drawChart(data.history);
 }
@@ -346,6 +361,7 @@ async function refresh() {
 
 for (const button of document.querySelectorAll("[data-table]")) {
   button.addEventListener("click", () => {
+    if (table !== button.dataset.table) byId("table-area").scrollLeft = 0;
     table = button.dataset.table;
     for (const item of document.querySelectorAll("[data-table]")) {
       item.setAttribute("aria-pressed", String(item === button));

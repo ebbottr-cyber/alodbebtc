@@ -181,7 +181,9 @@ def main():
             if args.data_dir.exists() and not args.data_dir.is_dir():
                 raise ValueError("Veri yolu bir dizin olmalıdır")
             if database.exists():
-                with closing(sqlite3.connect(database.resolve().as_uri() + "?mode=ro", uri=True)) as db:
+                # WAL may need to open shared-memory sidecars even for a schema read.
+                with closing(sqlite3.connect(database, timeout=5)) as db:
+                    db.execute("PRAGMA query_only=ON")
                     Paper.check_schema(db)
             if any(not (WEB / page).is_file() for page in PAGES.values()):
                 raise ValueError("Panel dosyaları eksik")
