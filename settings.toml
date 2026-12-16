@@ -1,0 +1,34 @@
+[polling]
+solana_seconds = 30
+binance_seconds = 60
+
+[bealod]
+capital = "10000"
+max_positions = 3
+trade_fraction = "0.02"
+exposure_fraction = "0.10"
+daily_loss_fraction = "0.02"
+minimum_liquidity = "50000"
+minimum_volume_5m = "3000"
+minimum_buy_ratio = "0.60"
+minimum_change_5m = "2"
+maximum_change_5m = "20"
+stop = "0.08"
+target = "0.16"
+maximum_hold_minutes = 45
+fee = "0.01"
+paused = false
+# Empty uses public Solana token boosts for discovery.
+mints = []
+
+[etre]
+capital = "10000"
+max_positions = 3
+trade_fraction = "0.15"
+exposure_fraction = "0.45"
+daily_loss_fraction = "0.02"
+leverage = 2
+stop = "0.12"
+fee = "0.0005"
+paused = false
+symbols = ["BTCUSDT", "ETHUSDT", "SOLUSDT"]

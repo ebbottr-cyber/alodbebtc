@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="tr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#0b1017">
+  <title>ALODBEBTC — AI Crypto Trading Terminal</title>
+  <link rel="stylesheet" href="/styles.css">
+  <script src="/app.js" defer></script>
+</head>
+<body>
+  <aside class="rail">
+    <a class="brand" href="#bealod" aria-label="ALODBEBTC ana sayfa">
+      <span class="brand-mark" aria-hidden="true">A</span>
+      <span><strong>ALODBE<span class="accent">BTC</span></strong><small>AI Crypto Trading Terminal</small></span>
+    </a>
+    <nav aria-label="Piyasalar">
+      <p class="caption">PİYASALAR</p>
+      <a href="#bealod" data-engine="bealod"><span class="engine-icon sol" aria-hidden="true">≋</span><span><strong>BEALOD</strong><small>Solana Meme Coin</small></span></a>
+      <a href="#etre" data-engine="etre"><span class="engine-icon bn" aria-hidden="true">◆</span><span><strong>ETRE</strong><small>Binance USDⓈ-M</small></span></a>
+    </nav>
+    <div class="rail-foot"><span class="dot"></span> Otomatik paper trading</div>
+  </aside>
+  <main>
+    <header class="topbar">
+      <span>İşlem terminali <span class="slash">/</span> <strong id="top-engine">BEALOD</strong></span>
+      <span class="paper-tag"><span class="dot"></span> PAPER TRADING</span>
+    </header>
+    <div class="workspace">
+      <header class="heading">
+        <div><p class="caption" id="market">SOLANA · MEME COIN</p><h1 id="title">BEALOD</h1></div>
+        <div class="market-state"><span id="status" class="state" role="status">Yükleniyor</span><span id="updated">—</span></div>
+      </header>
+      <p id="notice" role="alert" hidden></p>
+      <div class="metrics">
+        <article><span>Özsermaye</span><strong id="equity">—</strong></article>
+        <article><span>Kullanılabilir bakiye</span><strong id="cash">—</strong></article>
+        <article><span>Gerçekleşen K/Z</span><strong id="pnl">—</strong></article>
+        <article><span>Açık pozisyon</span><strong id="position-count">—</strong></article>
+      </div>
+      <div class="panels">
+        <section class="card performance">
+          <header><h2>Özsermaye geçmişi</h2><span>Son 48 saat</span></header>
+          <div class="chart">
+            <canvas id="chart" aria-label="Özsermaye çizgi grafiği" role="img" hidden></canvas>
+            <p id="chart-empty" class="empty">Grafik için iki özsermaye kaydı gerekir.</p>
+          </div>
+        </section>
+        <section class="card risk">
+          <header><h2>Risk limitleri</h2></header>
+          <dl id="risk-values"></dl>
+        </section>
+      </div>
+      <section class="card activity">
+        <div class="activity-head" role="group" aria-label="İşlem görünümleri">
+          <button data-table="watch" aria-pressed="true">Piyasa taraması</button>
+          <button data-table="positions" aria-pressed="false">Açık pozisyonlar</button>
+          <button data-table="fills" aria-pressed="false">İşlem geçmişi</button>
+        </div>
+        <div id="table-area" class="table-area"><p class="empty">Piyasa verisi yükleniyor.</p></div>
+      </section>
+    </div>
+  </main>
+</body>
+</html>
