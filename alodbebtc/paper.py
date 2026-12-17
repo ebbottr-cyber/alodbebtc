@@ -65,9 +65,26 @@ CREATE TABLE ledger_events (
 );
 CREATE INDEX ledger_events_engine ON ledger_events(engine, fill_id);
 """
+V4_SCHEMA = """
+CREATE TABLE pump_events (
+    mint TEXT NOT NULL, kind TEXT NOT NULL CHECK(kind IN ('create', 'migrate')), signature TEXT NOT NULL,
+    seen INTEGER NOT NULL, pool TEXT, creator TEXT, curve TEXT,
+    PRIMARY KEY(mint, kind, signature)
+);
+CREATE INDEX pump_events_seen ON pump_events(seen DESC);
+"""
+V5_SCHEMA = """
+CREATE TABLE counterfactuals (
+    asset TEXT NOT NULL, pair TEXT NOT NULL, started INTEGER NOT NULL, due INTEGER NOT NULL,
+    symbol TEXT NOT NULL, basis TEXT NOT NULL, reason TEXT NOT NULL, evaluated INTEGER, later_price TEXT,
+    PRIMARY KEY(asset, pair, due)
+);
+CREATE INDEX counterfactuals_due ON counterfactuals(due);
+"""
+COUNTERFACTUAL_WINDOW = 300
 CHART_RETENTION = 2 * 86400
 DB_ID = 0x41425443
-DB_VERSION = 3
+DB_VERSION = 5
 
 
 class Paper:
@@ -78,10 +95,11 @@ class Paper:
         with closing(self.connect()) as db, db:
             version = self.check_schema(db)
             if version == 0:
-                db.executescript("BEGIN IMMEDIATE;\n" + SCHEMA + V3_SCHEMA +
+                db.executescript("BEGIN IMMEDIATE;\n" + SCHEMA + V3_SCHEMA + V4_SCHEMA + V5_SCHEMA +
                                  f"\nPRAGMA application_id={DB_ID}; PRAGMA user_version={DB_VERSION}; COMMIT;")
             elif version < DB_VERSION:
-                db.executescript("BEGIN IMMEDIATE;\n" + V3_SCHEMA +
+                db.executescript("BEGIN IMMEDIATE;\n" + (V3_SCHEMA if version < 3 else "") +
+                                 (V4_SCHEMA if version < 4 else "") + V5_SCHEMA +
                                  ("UPDATE positions SET mark=NULL, marked=NULL WHERE engine='bealod';\n"
                                   if version == 1 else "") +
                                  f"PRAGMA user_version={DB_VERSION}; COMMIT;")
@@ -109,6 +127,84 @@ class Paper:
         elif app_id != DB_ID or not 1 <= version <= DB_VERSION:
             raise ValueError("ALODBEBTC database identity or schema mismatch")
         return version
+
+    def save_pump_event(self, event):
+        with self.write() as db:
+            db.execute("INSERT OR IGNORE INTO pump_events VALUES (?, ?, ?, ?, ?, ?, ?)",
+                       (event.mint, event.kind, event.signature, event.seen, event.pool, event.creator, event.curve))
+
+    def pump_candidates(self):
+        cutoff = int(time()) - 86400
+        with closing(self.connect()) as db:
+            rows = db.execute("""
+                WITH latest AS (
+                    SELECT mint, MAX(seen) AS last_seen FROM pump_events
+                    WHERE seen >= ? GROUP BY mint ORDER BY last_seen DESC LIMIT 20
+                )
+                SELECT p.* FROM pump_events p JOIN latest ON p.mint=latest.mint
+                WHERE p.seen >= ? ORDER BY latest.last_seen DESC, p.kind='migrate' DESC, p.seen DESC
+                """, (cutoff, cutoff))
+            result = {}
+            for row in rows:
+                item = result.setdefault(row["mint"], dict(row))
+                if row["kind"] == "create":
+                    item["creator"] = item["creator"] or row["creator"]
+                    item["curve"] = item["curve"] or row["curve"]
+            return result
+
+    def counterfactual_targets(self):
+        now = int(time())
+        with closing(self.connect()) as db:
+            rows = db.execute("""
+                SELECT asset, pair, MIN(due) AS next_due FROM counterfactuals
+                WHERE evaluated IS NULL AND due BETWEEN ? AND ?
+                GROUP BY asset, pair ORDER BY next_due LIMIT 4
+                """, (now - COUNTERFACTUAL_WINDOW, now + 45))
+            targets = {}
+            for row in rows:
+                targets.setdefault(row["asset"], row["pair"])
+            return targets
+
+    @staticmethod
+    def observe_counterfactuals(db, quotes, signals, watch, held):
+        for quote in quotes:
+            observed = quote.source_at
+            db.execute("""
+                UPDATE counterfactuals SET evaluated=?, later_price=?
+                WHERE asset=? AND pair=? AND evaluated IS NULL AND due BETWEEN ? AND ?
+                """, (observed, str(quote.mid), quote.asset, quote.pair,
+                      observed - COUNTERFACTUAL_WINDOW, observed))
+            row = watch.get(quote.asset, {})
+            strategy = row.get("strategy") or {}
+            if (quote.asset in held or quote.asset in signals or row.get("research_only")
+                    or not strategy or quote.mid <= 0):
+                continue
+            if db.execute("""
+                SELECT 1 FROM counterfactuals WHERE asset=? AND pair=? AND due BETWEEN ? AND ? LIMIT 1
+                """, (quote.asset, quote.pair, observed, observed + 3600)).fetchone():
+                continue
+            reason = row.get("risk_status") if strategy.get("eligible") else strategy.get("reason")
+            db.executemany("""
+                INSERT OR IGNORE INTO counterfactuals (asset, pair, started, due, symbol, basis, reason)
+                VALUES (?, ?, ?, ?, ?, ?, ?)
+                """, [(quote.asset, quote.pair, observed, observed + horizon, quote.symbol,
+                       str(quote.mid), reason or "Giriş koşulu oluşmadı") for horizon in (900, 3600)])
+
+    def counterfactuals(self):
+        now = int(time())
+        with closing(self.connect()) as db:
+            rows = []
+            for sample in db.execute("SELECT * FROM counterfactuals ORDER BY due DESC LIMIT 100"):
+                item = dict(sample)
+                if item["evaluated"] is not None:
+                    item["status"] = "Gerçek fiyat gözlendi"
+                    item["change_pct"] = (D(item["later_price"]) / D(item["basis"]) - 1) * 100
+                elif now > item["due"] + COUNTERFACTUAL_WINDOW:
+                    item["status"] = "Pencerede doğrulanmış fiyat bulunmadı"
+                else:
+                    item["status"] = "Fiyat gözlemi bekleniyor"
+                rows.append(item)
+            return rows
 
     def strategy_stats(self):
         with closing(self.connect()) as db:
@@ -193,6 +289,7 @@ class Paper:
             cash, realized, seed = (D(account[key]) for key in ("cash", "realized", "seed"))
             opened = {row["asset"]: row for row in db.execute(
                 "SELECT * FROM positions WHERE engine=?", (engine,))}
+            held = set(opened)
             closed = set()
             unavailable = set()
             for asset, row in list(opened.items()):
@@ -314,6 +411,8 @@ class Paper:
                  str(quote.mid))
                 for quote in quotes
             ])
+            if engine == "bealod":
+                self.observe_counterfactuals(db, quotes, signals, {item["asset"]: item for item in watch}, held)
             db.executemany("INSERT INTO strategy_decisions VALUES (?, ?, ?, ?)", [
                 (engine, now, item["asset"], json.dumps(item, default=str)) for item in watch
             ])

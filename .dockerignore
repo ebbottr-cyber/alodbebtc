@@ -1,6 +1,7 @@
 *
 !Dockerfile
 !settings.toml
+!requirements.txt
 !alodbebtc/
 !alodbebtc/**
 !etre/

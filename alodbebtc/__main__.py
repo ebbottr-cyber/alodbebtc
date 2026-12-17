@@ -23,6 +23,7 @@ from .markets import ETRE, retry_delay
 from .news import News
 from .paper import Paper
 from .panel_auth import PanelAuth
+from .pumpportal import PumpPortal
 
 WEB = ROOT / "alodbebtc" / "web"
 PAGES = {"/": "index.html", "/app.js": "app.js", "/styles.css": "styles.css",
@@ -73,7 +74,7 @@ AI_STAGES = [
 ]
 
 
-def handler(paper, intervals, news, auth):
+def handler(paper, intervals, news, auth, discovery=None):
     class Handler(BaseHTTPRequestHandler):
         timeout = 10
 
@@ -88,13 +89,19 @@ def handler(paper, intervals, news, auth):
                              challenge='Basic realm="ALODBEBTC", charset="UTF-8"')
                 return
             if route == "/api/dashboard":
-                self.json(paper.dashboard(intervals))
+                data = paper.dashboard(intervals)
+                if discovery is not None:
+                    data["bealod"]["discovery"] = discovery.state
+                data["bealod"]["counterfactuals"] = paper.counterfactuals()
+                self.json(data)
             elif route == "/api/news":
                 self.json(news.snapshot())
             elif route == "/api/ai":
                 self.json({"stages": AI_STAGES, "stats": paper.strategy_stats()})
             elif route == "/api/reconcile":
                 self.json(paper.reconcile())
+            elif route == "/api/counterfactuals":
+                self.json(paper.counterfactuals())
             elif route == "/api/chart":
                 params = parse_qs(request.query)
                 engine = params.get("engine", [""])[0]
@@ -215,11 +222,17 @@ def main():
                 log = RotatingFileHandler(args.log_file, maxBytes=2_000_000, backupCount=3, encoding="utf-8")
                 log.setFormatter(logging.Formatter("%(asctime)s %(levelname)s %(message)s"))
                 logging.getLogger().addHandler(log)
-            server.RequestHandlerClass = handler(paper, intervals, news, auth)
+            discovery = PumpPortal(paper.save_pump_event)
+            adapters["bealod"].pump_candidates = paper.pump_candidates
+            adapters["bealod"].counterfactual_targets = paper.counterfactual_targets
+            server.RequestHandlerClass = handler(paper, intervals, news, auth, discovery)
             server.workers = [
                 Thread(name=engine, target=poll, args=(engine, adapter, intervals[engine], paper, stop), daemon=True)
                 for engine, adapter in adapters.items()
-            ] + [Thread(name="news", target=news.run, args=(stop,), daemon=True)]
+            ] + [
+                Thread(name="news", target=news.run, args=(stop,), daemon=True),
+                Thread(name="pumpportal", target=discovery.run, args=(stop,), daemon=True),
+            ]
             for worker in server.workers:
                 worker.start()
             logging.info("ALODBEBTC paper terminal listening on %s:%s", args.host, server.server_port)

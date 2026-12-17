@@ -17,6 +17,7 @@ let table = "watch";
 const selected = {};
 const resources = new Map();
 const priceRequests = new Set();
+const bealodTables = new Set(["decisions", "counterfactuals"]);
 let displayedInstrument;
 
 function activePage() {
@@ -98,7 +99,7 @@ async function loadResearch(page, elapsed = 25000) {
 
 function instruments(data) {
   const quoted = data.market.watch.filter(item => item.price != null);
-  const ordered = [...data.positions, ...data.fills, ...quoted, ...data.market.watch, ...(data.decisions ?? [])];
+  const ordered = [...data.positions, ...data.fills, ...quoted, ...data.market.watch, ...(data.decisions ?? []), ...(data.counterfactuals ?? [])];
   return new Map(ordered.filter(item => item.asset).map(item => [item.asset, item.symbol]));
 }
 
@@ -240,6 +241,20 @@ function tableData(engine, data) {
       empty: "Henüz strateji kararı kaydedilmedi.",
     };
   }
+  if (table === "counterfactuals" && engine === "bealod") {
+    const samples = data.counterfactuals ?? [];
+    return {
+      headers: ["Varlık", "Ret gerekçesi", "Ufuk", "Başlangıç zamanı", "Başlangıç USD",
+        "Sonraki gözlem", "Sonraki USD", "Fiyat değişimi", "Durum"],
+      rows: samples.map(r => [
+        r.symbol, r.reason, (r.due - r.started) / 60 + " dk", timestamp(r.started),
+        number(r.basis, 12), timestamp(r.evaluated), number(r.later_price, 12),
+        r.change_pct == null ? "—" : percent(r.change_pct / 100), r.status,
+      ]),
+      assets: samples.map(r => r.asset), assetColumn: 0,
+      empty: "Henüz doğrulanmış fiyatla reddedilen aday kaydı yok.",
+    };
+  }
   if (engine === "etre") return {
     headers: ["Kontrat", "Alış", "Satış", "ETRE yönü", "Son gözlem"],
     rows: data.market.watch.map((r) => [r.symbol, number(r.bid, 8), number(r.ask, 8),
@@ -249,9 +264,11 @@ function tableData(engine, data) {
   };
   return {
     headers: ["Varlık", "Doğrulanmış USD", "Fiyat kontrolü", "Giriş riski", "İşlem zamanı",
-      "Havuz evresi", "Strateji gerekçesi", "DEX gözlemi (USD)", "5 dk değişim", "5 dk hacim", "Likidite", "Sinyal", "Mint"],
+      "Keşif", "Havuz evresi", "Strateji gerekçesi", "DEX gözlemi (USD)", "5 dk değişim", "5 dk hacim", "Likidite", "Sinyal", "Mint"],
     rows: data.market.watch.map((r) => [r.symbol, number(r.price, 12), r.data_status ?? "—",
-      r.risk_status ?? "—", timestamp(r.source_at), r.strategy?.phase ?? "—", r.strategy?.reason ?? "—",
+      r.risk_status ?? "—", timestamp(r.source_at),
+      r.discovery?.kind === "migrate" ? "Graduation" : r.discovery?.kind === "create" ? "Pump.fun keşfi" : "—",
+      r.strategy?.phase ?? "—", r.strategy?.reason ?? "—",
       number(r.dex_price, 12),
       r.change == null ? "—" : percent(r.change / 100), number(r.volume),
       number(r.liquidity), direction(r.signal), r.asset]),
@@ -315,16 +332,17 @@ function render() {
     return;
   }
   if (!dataset) return;
-  if (table === "decisions" && engine !== "bealod") table = "watch";
+  if (engine !== "bealod" && bealodTables.has(table)) table = "watch";
   for (const button of document.querySelectorAll("[data-table]")) {
-    button.hidden = engine !== "bealod" && button.dataset.table === "decisions";
+    button.hidden = engine !== "bealod" && bealodTables.has(button.dataset.table);
     button.setAttribute("aria-pressed", String(button.dataset.table === table));
   }
   const data = dataset[engine];
   byId("status").textContent = data.market.detail;
   byId("status").dataset.state = data.market.status;
   const updated = timestamp(data.market.updated);
-  byId("updated").textContent = data.market.updated ? "Son tarama · " + updated : updated;
+  const stream = data.discovery ? " / PumpPortal · " + data.discovery.status : "";
+  byId("updated").textContent = (data.market.updated ? "Son tarama · " + updated : updated) + stream;
   const money = (value) => value == null ? "—" : number(value) + " " + currency;
   byId("equity").textContent = money(data.equity);
   byId("cash").textContent = money(data.account.cash);

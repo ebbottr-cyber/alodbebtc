@@ -117,6 +117,9 @@ if ($Action -eq 'Rollback') {
     foreach ($entry in @('alodbebtc', 'etre', 'settings.toml')) {
         Copy-Item -LiteralPath (Join-Path $Package $entry) -Destination $release -Recurse
     }
+    Invoke-Checked $Python @('-m', 'pip', 'install', '--no-index', '--no-deps', '--require-hashes',
+        '--find-links', (Join-Path $Package 'wheelhouse'), '--target', $release,
+        '-r', (Join-Path $Package 'requirements.txt'))
 }
 
 if (-not $previous -and (Get-NetTCPConnection -LocalPort $Port -State Listen -ErrorAction SilentlyContinue)) {

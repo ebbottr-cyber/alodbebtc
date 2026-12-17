@@ -26,7 +26,7 @@ docker compose cp terminal:/app/var/backup.sqlite3 ./alodbebtc-backup.sqlite3
 
 ## Python ile yerel çalışma
 
-Python 3.12+ ve depo kaynakları gerekir. Venv ve üçüncü taraf Python paketi zorunlu değildir.
+Python 3.12+ ve depo kaynakları gerekir. Temel REST çalışması Python standart kütüphanesini kullanır. PumpPortal keşfi için `python -m pip install --only-binary=:all: --require-hashes -r requirements.txt` komutuyla WebSocket bağımlılığını kur.
 
 ```sh
 python -m alodbebtc --check
@@ -37,7 +37,7 @@ Kullanıcı adı `operator`. Yerel parola `var/panel.password` dosyasındadır. 
 
 ## Windows Server 2022 paketi
 
-Paketi depo kökünden üret.
+Paketi depo kökünden üret. Paketleyici doğrulanmış WebSocket wheel dosyasını pakete ekler. Windows tarafındaki yükleyici bu bağımlılığı ağ bağlantısı kullanmadan uygulamanın sürüm dizinine kurar.
 
 ```sh
 python scripts/package_windows.py dist/ALODBEBTC-Windows.zip

@@ -5,6 +5,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from contextlib import closing
 from datetime import UTC, datetime
 from email.utils import format_datetime
 from pathlib import Path
@@ -20,6 +21,7 @@ from alodbebtc.markets import D, Quote, Signal, retry_delay
 from alodbebtc.news import News, parse_feed
 from alodbebtc.panel_auth import PanelAuth
 from alodbebtc.paper import Paper
+from alodbebtc.pumpportal import parse_event
 
 
 class RuntimeTests(unittest.TestCase):
@@ -86,6 +88,48 @@ class RuntimeTests(unittest.TestCase):
         self.assertEqual(archived[0]["risk_status"], "Fiyat doğrulanamadı")
         self.assertFalse(self.ledger.positions("bealod"))
 
+    def test_pumpportal_replay_and_graduation_keep_mint_and_creator(self):
+        mint, creator, curve = "A" * 38 + "pump", "B" * 44, "C" * 44
+        created = parse_event({"txType": "create", "mint": mint, "traderPublicKey": creator,
+                               "bondingCurveKey": curve, "signature": "D" * 88, "pool": "pump"}, self.now)
+        migrated = parse_event({"txType": "migrate", "mint": mint, "signature": "E" * 88,
+                                "pool": "pump-amm"}, self.now + 1)
+        self.assertIsNone(parse_event({"txType": "sell", "mint": mint}, self.now))
+        self.assertIsNone(parse_event({"txType": "migrate", "mint": mint, "signature": "bad"}, self.now))
+        self.ledger.save_pump_event(migrated)
+        self.ledger.save_pump_event(created)
+        self.ledger.save_pump_event(created)
+        reopened = Paper(self.data, self.settings.risks)
+        row = reopened.pump_candidates()[mint]
+        self.assertEqual((row["kind"], row["pool"], row["creator"], row["curve"]),
+                         ("migrate", "pump-amm", creator, curve))
+        with closing(reopened.connect()) as db:
+            self.assertEqual(db.execute("SELECT COUNT(*) FROM pump_events").fetchone()[0], 2)
+        self.assertFalse(reopened.positions("bealod"))
+
+    def test_counterfactual_only_uses_same_pool_and_timely_verified_price(self):
+        start = self.now - 3700
+        watch = [{"asset": "MEME", "symbol": "MEME", "strategy": {
+            "eligible": False, "reason": "Hacim ivmesi yetersiz",
+        }}]
+
+        def quote(pair, price, age):
+            stamp = start + age
+            return Quote("MEME", "MEME", pair, D(price), D(price), stamp,
+                         liquidity=D(10000), source_at=stamp)
+
+        self.ledger.step("bealod", [quote("original", "1", 0)], {}, start, 30, watch=watch)
+        samples = self.ledger.counterfactuals()
+        self.assertEqual({row["due"] - start for row in samples}, {900, 3600})
+        self.ledger.step("bealod", [quote("different", "9", 900)], {}, start + 900, 30)
+        self.assertTrue(all(row["evaluated"] is None for row in self.ledger.counterfactuals()))
+        self.ledger.step("bealod", [quote("original", "1.2", 940)], {}, start + 940, 30)
+        items = {row["due"] - start: row for row in self.ledger.counterfactuals()}
+        self.assertEqual(items[900]["change_pct"], D(20))
+        self.assertIsNone(items[3600]["evaluated"])
+        self.assertFalse(self.ledger.positions("bealod"))
+        self.assertEqual(self.ledger.reconcile()["bealod"]["checked_fills"], 0)
+
     def test_backup_is_consistent_and_does_not_overwrite(self):
         destination = self.root / "backup.sqlite3"
         Paper.backup(self.data, destination)
@@ -105,7 +149,7 @@ class RuntimeTests(unittest.TestCase):
         with urlopen(base + "/api/health", timeout=3) as result:
             self.assertEqual(json.load(result)["mode"], "paper")
         for endpoint in ("/", "/api/dashboard", "/api/news", "/api/chart?engine=etre&asset=BTCUSDT",
-                         "/api/reconcile", "/api/ai"):
+                         "/api/reconcile", "/api/ai", "/api/counterfactuals"):
             with self.assertRaises(HTTPError) as error:
                 urlopen(base + endpoint, timeout=3)
             self.assertEqual(error.exception.code, 401)

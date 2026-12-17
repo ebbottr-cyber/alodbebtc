@@ -9,16 +9,18 @@
 - [x] Kalıcı fiyat ve karar arşivi, SQLite WAL, sürümlü migration, tek süreç kilidi, tekrar eden dolumları engelleme ve restart recovery.
 - [x] Paper hesaplarında nakit, teminat, ücret ve gerçekleşen PnL mutabakatı.
 - [x] Kimlik doğrulamalı panel, loopback varsayılanı ve otomatik paper Compose kurulumu.
-- [ ] Windows Server 2022 üzerinde kurulum, güncelleme, yeniden başlatma ve geri alma kabul testi. Paketleyici ve servis betiği hazırlanmıştır.
+- [x] Windows Server 2022 üzerinde kurulum, güncelleme, yeniden başlatma ve geri alma kabul testi.
 
 ## Aşama 2 — BEALOD V2.2
 
 - [x] V2.1 veri ve güvenlik temeli, mint/dondurma yetkisi, yoğunlaşma, yakın satış, güncel fiyat ve likidite kontrolü.
 - [x] Momentumu, hacim ivmesini, alım baskısını ve havuz yaşam evresini birleştiren açıklanabilir strateji, karar arşivi ve panel görünümü.
-- [ ] PumpPortal WebSocket ile token keşfi, bonding curve ve graduation takibi.
+- [x] PumpPortal WebSocket ile token keşfi, ilk bonding curve adresi ve graduation olayı arşivi.
+- [ ] Bonding curve doluluk ilerlemesinin veri temelli takibi.
 - [ ] Creator intelligence, smart money ve whale takibi, bundle/sniper/rug örüntüleri.
 - [ ] Holder sahipliği ve pozisyon büyüklüğünde satış gerçekleşebilirliği. Mevcut kontrol token hesabı yoğunlaşmasına ve yakın satış işlemine dayanır.
-- [ ] Signal fusion puanlama, reddedilen adayların sonuçlarını izleyen counterfactual akış.
+- [x] Reddedilen adaylar için doğrulanmış aynı-havuz fiyatlarıyla 15 ve 60 dakikalık karşı olgu takibi.
+- [ ] Signal fusion puanlama.
 - [ ] Pump.fun ve PumpSwap geçişinde pozisyon kimliği sürekliliği ve iki aşamada fiyat doğrulaması.
 
 ## Aşama 3 — ETRE Binance USDⓈ-M

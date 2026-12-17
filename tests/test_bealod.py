@@ -70,6 +70,26 @@ class BEALODMarketTests(unittest.TestCase):
         self.assertEqual(signals[MINT].side, "long")
         self.assertEqual(rows[0]["dex_price"], D(".01"))
 
+    def test_discovery_can_seed_a_candidate_without_dex_boosts(self):
+        self.adapter.pump_candidates = lambda: {MINT: {"kind": "create", "creator": COUNTER}}
+        with patch("alodbebtc.bealod.public_data", side_effect=[
+            OSError("discovery feed unavailable"), [self.pool], {"data": []}
+        ]):
+            quotes, signals, rows = self.adapter.poll({})
+        self.assertFalse(quotes or signals)
+        self.assertEqual(rows[0]["discovery"]["kind"], "create")
+        self.assertEqual(rows[0]["asset"], MINT)
+
+    def test_counterfactual_candidate_never_trades_when_discovery_is_down(self):
+        self.adapter.counterfactual_targets = lambda: {MINT: PAIR}
+        with patch("alodbebtc.bealod.public_data", side_effect=[
+            OSError("discovery unavailable"), [self.pool], {"data": [{"attributes": self.trade}]}
+        ]):
+            quotes, signals, rows = self.adapter.poll({})
+        self.assertEqual(quotes[0].pair, PAIR)
+        self.assertFalse(signals)
+        self.assertTrue(rows[0]["research_only"])
+
     def test_bad_price_retains_reason_without_tradable_quote(self):
         for change, reason in (
             ({"price_from_in_usd": "0.02"}, "Fiyat kaynakları uyuşmuyor"),
@@ -161,6 +181,8 @@ class BEALODLedgerTests(unittest.TestCase):
             db.execute("DROP TABLE price_observations")
             db.execute("DROP TABLE ledger_baselines")
             db.execute("DROP TABLE ledger_events")
+            db.execute("DROP TABLE pump_events")
+            db.execute("DROP TABLE counterfactuals")
             db.execute("PRAGMA user_version=1")
         Paper(self.path, self.settings.risks)
         with closing(sqlite3.connect(self.path)) as db:

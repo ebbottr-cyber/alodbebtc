@@ -83,8 +83,10 @@ class Trade:
 
 
 class BEALOD:
-    def __init__(self, settings):
+    def __init__(self, settings, pump_candidates=None):
         self.settings = settings
+        self.pump_candidates = pump_candidates
+        self.counterfactual_targets = None
         self.gecko = Feed("GeckoTerminal")
         self.rpc = Feed("Solana RPC")
         self.rpc_url = os.environ.get("ALODBEBTC_SOLANA_RPC_URL") or SOLANA
@@ -102,7 +104,13 @@ class BEALOD:
             candidates.setdefault(mint, {"asset": mint, "symbol": mint[:8], "price": None,
                                          "data_status": "Açık pozisyon havuzu bulunamadı",
                                          "risk_status": "Giriş kapalı"})
+        pump = self.pump_candidates() if self.pump_candidates is not None else {}
+        due = self.counterfactual_targets() if self.counterfactual_targets is not None else {}
         if not self.settings.mints:
+            for mint in pump:
+                candidates.setdefault(mint, {"asset": mint, "symbol": mint[:8], "price": None,
+                                             "data_status": "Havuz verisi bekleniyor",
+                                             "risk_status": "Giriş kapalı"})
             try:
                 for row in public_data(DEX + "/token-boosts/latest/v1"):
                     if not isinstance(row, dict) or row.get("chainId") != "solana":
@@ -112,9 +120,17 @@ class BEALOD:
                         candidates.setdefault(mint, {"asset": mint, "symbol": mint[:8], "price": None,
                                                      "data_status": "Havuz verisi yok", "risk_status": "Giriş kapalı"})
             except DATA_ERRORS:
-                if not candidates:
+                if not candidates and not due:
                     raise
-        candidates = dict(list(candidates.items())[:30])
+        research = {mint: pair for mint, pair in due.items() if mint not in candidates}
+        for mint in research:
+            candidates[mint] = {"asset": mint, "symbol": mint[:8], "price": None, "research_only": True,
+                                "data_status": "Karşı olgu havuzu bekleniyor", "risk_status": "Yalnızca gözlem"}
+        if research:
+            ranked_mints = list(positions) + list(research) + list(candidates)
+            candidates = {mint: candidates[mint] for mint in list(dict.fromkeys(ranked_mints))[:30]}
+        else:
+            candidates = dict(list(candidates.items())[:30])
         if not candidates:
             return [], {}, []
         rows = public_data(DEX + "/tokens/v1/solana/" + ",".join(candidates))
@@ -123,7 +139,8 @@ class BEALOD:
         for row in rows:
             try:
                 mint = row["baseToken"]["address"]
-                if mint not in candidates or (mint in positions and row["pairAddress"] != positions[mint]):
+                matching_pair = positions.get(mint) or research.get(mint)
+                if mint not in candidates or (matching_pair and row["pairAddress"] != matching_pair):
                     continue
             except DATA_ERRORS:
                 continue
@@ -137,12 +154,12 @@ class BEALOD:
                 pools[mint] = candidate
         ranked = [
             (item, Decision("Açık pozisyon", "Çıkış kotasyonu izleniyor")
-             if item.quote.asset in positions
-             else evaluate(item.quote, item.context, self.settings.bealod, observed))
+             if item.quote.asset in positions else Decision("Karşı olgu", "Yalnızca gözlem")
+             if item.quote.asset in research else evaluate(item.quote, item.context, self.settings.bealod, observed))
             for item in pools.values()
         ]
         ranked.sort(key=lambda pair: (
-            pair[0].quote.asset not in positions, not pair[1].eligible,
+            pair[0].quote.asset not in positions, pair[0].quote.asset not in research, not pair[1].eligible,
             -(pair[1].volume_multiple or D(0)) if pair[1].eligible else D(0),
             -pair[0].quote.liquidity,
         ))
@@ -158,6 +175,15 @@ class BEALOD:
         for item, decision in ranked[10:]:
             watch[item.quote.asset] = item.watch(decision)
         watch.update({mint: row for mint, row in candidates.items() if mint not in watch})
+        for mint, row in watch.items():
+            if mint in research:
+                row["research_only"] = True
+                row["risk_status"] = "Yalnızca karşı olgu gözlemi"
+            event = pump.get(mint)
+            if event:
+                row["discovery"] = event
+                if event["kind"] == "migrate" and mint in positions and mint not in pools:
+                    row["risk_status"] = "Geçiş bildirildi · giriş havuzunda fiyat bekleniyor"
         return quotes, signals, list(watch.values())
 
     @staticmethod

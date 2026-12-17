@@ -8,7 +8,7 @@ Binance USDⓈ-M ve Solana Meme Coin için bağımsız, otomatik paper trading t
 
 ## Çalıştırma
 
-Tek komutlu Docker Compose kurulumu, yerel Python ve Windows paketi için [kurulum rehberine](DEPLOYMENT.md) bak. Python 3.12+ ile yerel çalışma yalnızca standart kütüphaneyi kullanır.
+Tek komutlu Docker Compose kurulumu, yerel Python ve Windows paketi için [kurulum rehberine](DEPLOYMENT.md) bak. Python 3.12+ ile yerel paper çalışma standart kütüphaneyle başlar. PumpPortal akışı için `requirements.txt` içindeki WebSocket paketi kullanılır.
 
 ```sh
 python -m venv .venv
@@ -39,7 +39,7 @@ node --check alodbebtc/web/app.js
 
 ETRE, Binance uyarlamasında ayrı paper teminatı, simüle kaldıraç, komisyon, stop ve yaklaşık likidasyon kullanır. Binance kontrat kademeleri, funding, emir defteri derinliği ve emir miktarı adımları bu sürümde modellenmez. BEALOD hesabı USD, ETRE hesabı USDT cinsindendir. Risk limitleri başlangıç sermayesi üzerinden ayrı hesaplanır. Günlük gerçekleşen zarar limiti UTC gününde yeni girişleri durdurur. Fiyat yoksa o pozisyon için dolum üretilmez, mark güncelliğini yitirdiğinde değerleme gizlenir.
 
-BEALOD V2.2’nin temel karar motoru beş dakikalık momentum, hacim ivmesi, alım baskısı ve havuz yaşını birlikte değerlendirir. Havuz yaşı tokenın zincir üstü yaşı değildir. Kararlar SQLite arşivine yazılır. V2.2’nin kalan keşif ve zincir analizi işleri yol haritasındadır.
+BEALOD V2.2’nin temel karar motoru beş dakikalık momentum, hacim ivmesi, alım baskısı ve havuz yaşını birlikte değerlendirir. Havuz yaşı tokenın zincir üstü yaşı değildir. Kararlar SQLite arşivine yazılır. PumpPortal’ın ücretsiz token oluşturma ve graduation olayları aday keşfine dahil edilir. WebSocket olayları işlem fiyatı sağlamaz ve mevcut bir pozisyonun havuz kimliğini tek başına değiştirmez. Panel, reddedilen adayların aynı havuzdaki 15 ve 60 dakika sonraki doğrulanmış fiyat gözlemlerini gösterir. Her hedef için beş dakikalık gözlem penceresi kullanılır. Bu fiyat farkı işlem getirisi olarak kullanılmaz. V2.2’nin kalan zincir analizi işleri yol haritasındadır.
 
 Paneldeki LONG ve SHORT noktaları gerçek piyasa verisiyle simüle edilmiş paper dolumlarının zaman ve fiyatını gösterir. Haberler CoinDesk ve Decrypt akışlarından okunur. AI görünümünde model geliştirme durumları ve arşiv sayıları gösterilir.
 

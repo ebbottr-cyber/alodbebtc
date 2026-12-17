@@ -2,6 +2,10 @@ FROM python:3.12-slim
 ENV PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1
 WORKDIR /app
 RUN install -d -o 10001 -g 10001 -m 0700 /app/var
+COPY requirements.txt /app/requirements.txt
+RUN --mount=type=secret,id=build_ca \
+    if [ -s /run/secrets/build_ca ]; then export PIP_CERT=/run/secrets/build_ca; fi \
+    && python -m pip install --no-cache-dir --only-binary=:all: --platform any --no-deps --target /app --require-hashes -r requirements.txt
 COPY alodbebtc /app/alodbebtc
 COPY etre /app/etre
 COPY settings.toml /app/settings.toml
