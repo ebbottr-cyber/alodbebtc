@@ -39,28 +39,35 @@ def edwards_point(encoded):
     return pow(x2, (FIELD - 1) // 2, FIELD) in (0, 1)
 
 
+def program_address(program, *seeds):
+    for bump in range(255, -1, -1):
+        candidate = sha256(b"".join(seeds) + bytes([bump]) + program + b"ProgramDerivedAddress").digest()
+        if not edwards_point(candidate):
+            return candidate
+    raise ValueError("Program address could not be derived")
+
+
 def matching_curve(mint, curve):
     try:
-        mint_key, reported = public_key(mint), public_key(curve)
+        return program_address(PROGRAM_BYTES, b"bonding-curve", public_key(mint)) == public_key(curve)
     except ValueError:
         return False
-    for bump in range(255, -1, -1):
-        candidate = sha256(b"bonding-curve" + mint_key + bytes([bump])
-                           + PROGRAM_BYTES + b"ProgramDerivedAddress").digest()
-        if not edwards_point(candidate):
-            return candidate == reported
-    return False
+
+
+def account_bytes(account, program, discriminator, minimum_size):
+    if account["owner"] != program or account["executable"] is not False:
+        raise ValueError("Account owner does not match program")
+    encoded, encoding = account["data"]
+    if encoding != "base64" or not isinstance(encoded, str) or len(encoded) > 4096:
+        raise ValueError("Unsupported account encoding")
+    data = base64.b64decode(encoded, validate=True)
+    if len(data) < minimum_size or data[:8] != discriminator:
+        raise ValueError("Unknown account layout")
+    return data
 
 
 def decode_curve(account, slot, observed):
-    if account["owner"] != PROGRAM or account["executable"] is not False:
-        raise ValueError("Curve owner does not match Pump.fun")
-    encoded, encoding = account["data"]
-    if encoding != "base64" or not isinstance(encoded, str) or len(encoded) > 4096:
-        raise ValueError("Unsupported curve encoding")
-    data = base64.b64decode(encoded, validate=True)
-    if len(data) < 49 or data[:8] != DISCRIMINATOR:
-        raise ValueError("Unknown curve account layout")
+    data = account_bytes(account, PROGRAM, DISCRIMINATOR, 49)
     _, _, remaining, quote_reserve, supply, complete = unpack_from("<5QB", data, 8)
     if not supply or remaining > supply or complete not in (0, 1):
         raise ValueError("Curve reserves are inconsistent")

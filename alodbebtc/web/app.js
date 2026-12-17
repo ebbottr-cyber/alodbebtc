@@ -186,6 +186,7 @@ function renderQuote(engine, data, assets) {
     ["5 dk değişim", quote?.change == null ? "—" : percent(quote.change / 100)],
     ["5 dk hacim", money(quote?.volume)],
     ["Likidite", money(quote?.liquidity)],
+    ["Büyük işlem (alış / satış)", quote?.trade_activity ? `${quote.trade_activity.large_buys} / ${quote.trade_activity.large_sells}` : "—"],
     ["Fiyat kontrolü", quote?.data_status ?? "—"],
   ];
   byId("instrument-quote").replaceChildren(...values.map(([key, value]) => {
@@ -359,7 +360,8 @@ function tableData(engine, data) {
   };
   return {
     headers: ["Varlık", "Doğrulanmış USD", "Fiyat kontrolü", "Giriş riski", "İşlem zamanı",
-      "Keşif", "Havuz evresi", "Strateji puanı", "Strateji gerekçesi", "DEX gözlemi (USD)", "5 dk değişim", "5 dk hacim", "Likidite", "Sinyal", "Mint", "Kurucu arşivi", "Bonding curve"],
+      "Keşif", "Havuz evresi", "Strateji puanı", "Strateji gerekçesi", "DEX gözlemi (USD)", "5 dk değişim", "5 dk hacim", "Likidite", "Sinyal", "Mint", "Kurucu arşivi", "Bonding curve",
+      "Büyük işlem A/S", "Aynı slot alıcıları", "İlk 90 sn alıcıları"],
     rows: data.market.watch.map((r) => [r.symbol, number(r.price, 12), r.data_status ?? "—",
       r.risk_status ?? "—", timestamp(r.source_at),
       r.discovery?.kind === "migrate" ? "Graduation" : r.discovery?.kind === "create" ? "Pump.fun keşfi" : "—",
@@ -373,7 +375,10 @@ function tableData(engine, data) {
       r.discovery?.curve_sample
         ? r.discovery.curve_sample.complete ? "Tamamlandı"
           : `Kalan ham miktar · ${BigInt(r.discovery.curve_sample.remaining_token_raw).toLocaleString("tr-TR")}`
-        : "—"]),
+        : "—",
+      r.trade_activity ? `${r.trade_activity.large_buys} / ${r.trade_activity.large_sells}` : "—",
+      number(r.trade_activity?.largest_same_slot_buyers, 0),
+      number(r.trade_activity?.early_buyers, 0)]),
     assets: data.market.watch.map((r) => r.asset), assetColumn: 0,
     empty: "Solana’da kullanılabilir aday bulunamadı.",
   };

@@ -19,11 +19,14 @@
 - [x] Onaylı Solana RPC hesabından bonding curve rezervleri ve tamamlanma durumu.
 - [ ] Bağımsız kaynaklarla ve tarihsel başlangıç rezervleriyle doluluk yüzdesinin doğrulanması.
 - [x] Creator adresinin gözlemlenen token oluşturma ve graduation geçmişi.
-- [ ] Doğrulanmış creator değerlendirmesi, smart money ve whale takibi, bundle/sniper/rug örüntüleri.
-- [ ] Holder sahipliği ve pozisyon büyüklüğünde satış gerçekleşebilirliği. Mevcut kontrol token hesabı yoğunlaşmasına ve yakın satış işlemine dayanır.
+- [x] İmza bazında tekilleştirilmiş büyük alış/satış ve cüzdan gözlemleri, aynı-slot alıcı kümeleri ve ilk 90 saniye alıcı sayımı.
+- [ ] Doğrulanmış creator değerlendirmesi, geçmiş performansa dayalı smart money sınıflandırması ve zincir verisiyle bundle/sniper/rug doğrulaması.
+- [x] Örneklenen büyük token hesaplarının aynı zincir üstü sahibi altında birleştirilmesi ve yoğunlaşma kapısı.
+- [ ] Tam mint sahiplik dağılımı ve tüm DEX türlerinde pozisyon boyutuna göre gerçekleşebilirlik kabulü. Kanonik PumpSwap için güncel kasa rezervi sınırı uygulanır.
 - [x] Reddedilen adaylar için doğrulanmış aynı-havuz fiyatlarıyla 15 ve 60 dakikalık karşı olgu takibi.
 - [x] Risk kapılarını koruyan açıklanabilir signal fusion puanı. Momentum, hacim ivmesi, alım baskısı ve likidite bileşenleri karar arşivinde tutulur.
-- [ ] Pump.fun ve PumpSwap geçişinde pozisyon kimliği sürekliliği ve iki aşamada fiyat doğrulaması.
+- [x] Kanonik PumpSwap geçişi için tamamlanmış curve, zincir üstü kasa rezervi, güncel satış ve paper maliyet kimliği kontrolleri.
+- [ ] Canlı BEALOD paper pozisyonunun gerçek bir graduation boyunca izlenerek geçiş ve mutabakatın kabulü.
 
 ## Aşama 3 — ETRE Binance USDⓈ-M
 

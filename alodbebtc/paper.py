@@ -7,6 +7,7 @@ from decimal import Decimal
 from time import time
 
 from .bealod import PRICE_MAX_AGE
+from .pump_swap import can_follow
 
 D = Decimal
 ZERO = D(0)
@@ -81,10 +82,16 @@ CREATE TABLE counterfactuals (
 );
 CREATE INDEX counterfactuals_due ON counterfactuals(due);
 """
+V6_SCHEMA = """
+CREATE TABLE position_pool_transitions (
+    asset TEXT NOT NULL, opened INTEGER NOT NULL, old_pair TEXT NOT NULL, new_pair TEXT NOT NULL,
+    observed INTEGER NOT NULL, verified_slot INTEGER NOT NULL, PRIMARY KEY(asset, opened, new_pair)
+);
+"""
 COUNTERFACTUAL_WINDOW = 300
 CHART_RETENTION = 2 * 86400
 DB_ID = 0x41425443
-DB_VERSION = 5
+DB_VERSION = 6
 
 
 class Paper:
@@ -95,11 +102,11 @@ class Paper:
         with closing(self.connect()) as db, db:
             version = self.check_schema(db)
             if version == 0:
-                db.executescript("BEGIN IMMEDIATE;\n" + SCHEMA + V3_SCHEMA + V4_SCHEMA + V5_SCHEMA +
+                db.executescript("BEGIN IMMEDIATE;\n" + SCHEMA + V3_SCHEMA + V4_SCHEMA + V5_SCHEMA + V6_SCHEMA +
                                  f"\nPRAGMA application_id={DB_ID}; PRAGMA user_version={DB_VERSION}; COMMIT;")
             elif version < DB_VERSION:
                 db.executescript("BEGIN IMMEDIATE;\n" + (V3_SCHEMA if version < 3 else "") +
-                                 (V4_SCHEMA if version < 4 else "") + V5_SCHEMA +
+                                 (V4_SCHEMA if version < 4 else "") + (V5_SCHEMA if version < 5 else "") + V6_SCHEMA +
                                  ("UPDATE positions SET mark=NULL, marked=NULL WHERE engine='bealod';\n"
                                   if version == 1 else "") +
                                  f"PRAGMA user_version={DB_VERSION}; COMMIT;")
@@ -278,6 +285,19 @@ class Paper:
             return dict(db.execute("SELECT asset, pair FROM positions WHERE engine=?", (engine,)).fetchall())
 
     @staticmethod
+    def follow_pool(db, engine, position, quote, qty, now):
+        evidence = quote.transition
+        if (engine != "bealod" or not evidence or evidence.slot <= 0 or evidence.from_pair != position["pair"]
+                or qty > evidence.max_exit_qty
+                or not can_follow(position["asset"], evidence.counter_mint, position["pair"], quote.pair)):
+            return False
+        db.execute("INSERT INTO position_pool_transitions VALUES (?, ?, ?, ?, ?, ?)",
+                   (position["asset"], position["opened"], position["pair"], quote.pair, now, evidence.slot))
+        db.execute("UPDATE positions SET pair=? WHERE engine=? AND asset=?",
+                   (quote.pair, engine, position["asset"]))
+        return True
+
+    @staticmethod
     def fill_price(quote, buy, notional):
         if quote.liquidity is None:
             return quote.ask if buy else quote.bid
@@ -311,8 +331,14 @@ class Paper:
             for asset, row in list(opened.items()):
                 quote = prices.get(asset)
                 qty = D(row["qty"])
-                if (quote is None or quote.pair != row["pair"]
-                        or (engine == "bealod" and qty * quote.mid > quote.liquidity * D("0.005"))):
+                sufficient = quote is not None and (
+                    engine != "bealod" or (
+                        qty * quote.mid <= quote.liquidity * D("0.005")
+                        and (quote.transition is None or (quote.transition.sell_until is not None
+                             and now <= quote.transition.sell_until and qty <= quote.transition.max_exit_qty))
+                    )
+                )
+                if not sufficient or (quote.pair != row["pair"] and not self.follow_pool(db, engine, row, quote, qty, now)):
                     unavailable.add(asset)
                     if engine == "bealod":
                         db.execute("UPDATE positions SET mark=NULL, marked=NULL WHERE engine=? AND asset=?",
@@ -376,6 +402,10 @@ class Paper:
                     fee = (notional * risk.fee).quantize(CASH_STEP)
                     entry = self.fill_price(quote, signal.side == "long", notional)
                     qty = notional / entry
+                    if engine == "bealod" and quote.transition is not None and (
+                            quote.transition.sell_until is None or now > quote.transition.sell_until
+                            or qty > quote.transition.max_exit_qty):
+                        continue
                     expires = now + risk.maximum_hold_minutes * 60 if risk.maximum_hold_minutes else None
                     floor = notional * D("0.005") if engine == "etre" else ZERO
                     db.execute("""INSERT INTO positions VALUES

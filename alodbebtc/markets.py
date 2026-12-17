@@ -49,6 +49,15 @@ def public_data(url, *, payload=None, timeout=7):
 
 
 @dataclass(frozen=True)
+class PoolTransition:
+    from_pair: str
+    counter_mint: str
+    slot: int
+    max_exit_qty: Decimal
+    sell_until: int | None = None
+
+
+@dataclass(frozen=True)
 class Quote:
     asset: str
     symbol: str
@@ -62,6 +71,7 @@ class Quote:
     buy_ratio: Decimal | None = None
     source_at: int | None = None
     entry_verified_until: int | None = None
+    transition: PoolTransition | None = None
 
     @property
     def mid(self):
