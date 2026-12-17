@@ -26,6 +26,8 @@
 - [x] Reddedilen adaylar için doğrulanmış aynı-havuz fiyatlarıyla 15 ve 60 dakikalık karşı olgu takibi.
 - [x] Risk kapılarını koruyan açıklanabilir signal fusion puanı. Momentum, hacim ivmesi, alım baskısı ve likidite bileşenleri karar arşivinde tutulur.
 - [x] Kanonik PumpSwap geçişi için tamamlanmış curve, zincir üstü kasa rezervi, güncel satış ve paper maliyet kimliği kontrolleri.
+- [x] Olgun ve taşınmış adayların keşif sırası, fiyat doğrulama kotası önceliği ve panelde paper defteri giriş sonucu.
+- [ ] Mevcut risk eşikleriyle canlı BEALOD paper açılışı, kapanışı ve mutabakatı. Genel Solana RPC’nin `getTokenLargestAccounts` metodu kota hatası verdi. Kabul için bu metodu destekleyen bir RPC ve tüm kontrolleri geçen canlı aday gerekir.
 - [ ] Canlı BEALOD paper pozisyonunun gerçek bir graduation boyunca izlenerek geçiş ve mutabakatın kabulü.
 
 ## Aşama 3 — ETRE Binance USDⓈ-M

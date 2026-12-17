@@ -330,9 +330,9 @@ function tableData(engine, data) {
   if (table === "decisions" && engine === "bealod") {
     const decisions = data.decisions ?? [];
     return {
-      headers: ["Zaman", "Varlık", "Havuz evresi", "Strateji puanı", "Strateji gerekçesi", "Giriş riski"],
+      headers: ["Zaman", "Varlık", "Havuz evresi", "Strateji puanı", "Strateji gerekçesi", "Giriş riski", "Paper sonucu"],
       rows: decisions.map((r) => [timestamp(r.decision_at), r.symbol, r.strategy?.phase ?? "—",
-        number(r.strategy?.score, 1), r.strategy?.reason ?? r.data_status ?? "—", r.risk_status ?? "—"]),
+        number(r.strategy?.score, 1), r.strategy?.reason ?? r.data_status ?? "—", r.risk_status ?? "—", r.paper_status ?? "—"]),
       assets: decisions.map((r) => r.asset), assetColumn: 1,
       empty: "Henüz strateji kararı kaydedilmedi.",
     };

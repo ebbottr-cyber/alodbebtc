@@ -142,16 +142,29 @@ class Paper:
                        (event.mint, event.kind, event.signature, event.seen, event.pool, event.creator, event.curve))
 
     def pump_candidates(self):
-        cutoff = int(time()) - 86400
+        now = int(time())
+        cutoff = now - 86400
         with closing(self.connect()) as db:
-            rows = db.execute("""
-                WITH latest AS (
+            # Keep usable history as well as discovering fresh launches.
+            selected = {}
+            for kind, before, limit in (("migrate", now, 8), ("create", now - 900, 8), ("create", now, 20)):
+                for row in db.execute("""
                     SELECT mint, MAX(seen) AS last_seen FROM pump_events
-                    WHERE seen >= ? GROUP BY mint ORDER BY last_seen DESC LIMIT 20
-                )
-                SELECT p.* FROM pump_events p JOIN latest ON p.mint=latest.mint
-                WHERE p.seen >= ? ORDER BY latest.last_seen DESC, p.kind='migrate' DESC, p.seen DESC
-                """, (cutoff, cutoff))
+                    WHERE kind=? AND seen BETWEEN ? AND ?
+                    GROUP BY mint ORDER BY last_seen DESC, mint LIMIT ?
+                    """, (kind, cutoff, before, limit)):
+                    selected.setdefault(row["mint"], None)
+                    if len(selected) == 20:
+                        break
+                if len(selected) == 20:
+                    break
+            if not selected:
+                return {}
+            placeholders = ",".join("?" for _ in selected)
+            rows = db.execute(f"""
+                SELECT * FROM pump_events WHERE mint IN ({placeholders}) AND seen>=?
+                ORDER BY kind='migrate' DESC, seen DESC, signature
+                """, (*selected, cutoff))
             result = {}
             for row in rows:
                 item = result.setdefault(row["mint"], dict(row))
@@ -173,7 +186,7 @@ class Paper:
                 for item in result.values():
                     if item["creator"] in history:
                         item["creator_history"] = history[item["creator"]]
-            return result
+            return {mint: result[mint] for mint in selected if mint in result}
 
     def counterfactual_targets(self):
         now = int(time())
@@ -383,21 +396,29 @@ class Paper:
                             signals[quote.asset].side == "long" and quote.entry_verified_until is not None
                             and now <= quote.entry_verified_until
                         ))}
+            entry_outcomes = {}
             if armed:
                 for quote in quotes:
-                    if quote.asset not in eligible or quote.asset in opened or quote.asset in closed:
+                    if quote.asset not in eligible:
+                        continue
+                    if quote.asset in opened or quote.asset in closed:
+                        entry_outcomes[quote.asset] = "Bu varlığın pozisyonu zaten işlendi"
                         continue
                     signal = signals[quote.asset]
                     if last_actions.get(quote.asset, -1) >= (signal.cycle if engine == "etre" else now - 300):
+                        entry_outcomes[quote.asset] = "Paper yeniden giriş bekleme süresi"
                         continue
                     if len(opened) >= risk.max_positions:
-                        break
+                        entry_outcomes[quote.asset] = "Açık pozisyon sınırı"
+                        continue
                     margin = min(seed * risk.trade_fraction, seed * risk.exposure_fraction - margin_used,
                                  cash / (1 + risk.fee * risk.leverage)).quantize(D("0.01"), rounding="ROUND_DOWN")
                     if margin < 1:
-                        break
+                        entry_outcomes[quote.asset] = "Yetersiz bakiye veya teminat limiti"
+                        continue
                     notional = margin * risk.leverage
                     if quote.liquidity is not None and notional > quote.liquidity * D("0.005"):
+                        entry_outcomes[quote.asset] = "Paper işlem büyüklüğü likidite sınırını aşıyor"
                         continue
                     fee = (notional * risk.fee).quantize(CASH_STEP)
                     entry = self.fill_price(quote, signal.side == "long", notional)
@@ -405,6 +426,7 @@ class Paper:
                     if engine == "bealod" and quote.transition is not None and (
                             quote.transition.sell_until is None or now > quote.transition.sell_until
                             or qty > quote.transition.max_exit_qty):
+                        entry_outcomes[quote.asset] = "Paper miktarı için güncel PumpSwap çıkış kanıtı yetersiz"
                         continue
                     expires = now + risk.maximum_hold_minutes * 60 if risk.maximum_hold_minutes else None
                     floor = notional * D("0.005") if engine == "etre" else ZERO
@@ -421,6 +443,15 @@ class Paper:
                     opened[quote.asset] = {"margin": margin}
                     cash -= margin + fee
                     margin_used += margin
+                    entry_outcomes[quote.asset] = "Paper açıldı"
+            else:
+                if missing_prices:
+                    reason = "Mevcut pozisyon fiyatı bekleniyor"
+                elif risk_stop:
+                    reason = "Günlük gerçekleşen zarar limiti"
+                else:
+                    reason = "Yeni pozisyon açılışı duraklatıldı"
+                entry_outcomes = dict.fromkeys(eligible, reason)
 
             db.execute("UPDATE accounts SET cash=?, realized=? WHERE engine=?", (str(cash), str(realized), engine))
             status, detail = "ready", "Otomatik paper taraması çalışıyor"
@@ -450,6 +481,8 @@ class Paper:
                                     risk_status="Fiyat doğrulanamadı")
                     elif item.get("signal") and item["asset"] not in eligible:
                         item.update(signal=None, risk_status="Satış gözleminin geçerlilik süresi doldu")
+                    if item["asset"] in entry_outcomes:
+                        item["paper_status"] = entry_outcomes[item["asset"]]
             db.executemany("INSERT OR IGNORE INTO price_observations VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)", [
                 (engine, quote.asset, quote.source_at,
                  quote.pair, quote.observed, "GeckoTerminal + DEX Screener" if engine == "bealod" else "Binance USD-M",

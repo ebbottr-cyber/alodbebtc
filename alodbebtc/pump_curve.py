@@ -82,10 +82,15 @@ class CurveReader:
         self.last_call = 0
         self.samples = {}
 
+    def cached(self, events):
+        now = int(time())
+        return {mint: self.samples[mint] for mint in events
+                if mint in self.samples and 0 <= now - self.samples[mint]["observed"] <= 60}
+
     def read(self, events):
         now = int(time())
         if now - self.last_call < 60:
-            return {mint: self.samples[mint] for mint in events if mint in self.samples}
+            return self.cached(events)
         candidates = [(mint, event["curve"]) for mint, event in events.items()
                       if event.get("curve") and matching_curve(mint, event["curve"])][:8]
         self.samples = {}

@@ -4,7 +4,7 @@
 
 | Kontrol | Sonuç | Kanıt |
 | --- | --- | --- |
-| Veri doğrulaması ve fail-closed | PASS | 36 otomatik test; eski/uyuşmayan fiyat, eksik aday verisi ve risk verisi, RPC/rate-limit davranışı ve paper modundan sapmanın reddi. |
+| Veri doğrulaması ve fail-closed | PASS | 38 otomatik test. Eski veya uyuşmayan fiyat, eksik aday ve risk verisi, hız sınırı ve paper modundan sapmanın reddi sınandı. |
 | Panel kimlik doğrulaması ve emir yasağı | PASS | Panel ve veri uçları anonim istekte HTTP 401, kimlikli okumada 200. POST emir isteği HTTP 405. Yalnızca sağlık ucu kimliksiz. |
 | Kalıcı arşiv, migration ve tek süreç | PASS | Eski defter şeması migration testi, doğrulanmış fiyat ve reddedilen karar arşivi. Aynı Docker volume’üyle ikinci süreç reddedildi. |
 | Docker kurulumu ve restart recovery | PASS | İzole Compose kurulumu sağlıklı. Cloud testinde doğrulanan CA paketi salt okunur bağlandı. Yeniden başlatma sonrası üç ETRE dolumu ve nakit korundu, tekrar emir oluşmadı. |
@@ -25,6 +25,10 @@
 | Karşı olgu gözlemi | PASS | Testte 15 ve 60 dakikalık hedefler yazıldı. Farklı havuz fiyatı sonucu kapatmadı. Uygun zaman penceresindeki aynı havuz fiyatı gözlemi güncelledi ve emir oluşmadı. |
 | PumpSwap kimliği, rezerv ve paper geçişi | PASS | Gerçek mint için kanonik havuz ve kasa hesabı Solana RPC üzerinden doğrulandı. Defter senaryosunda kanıt yokken ve kapasite yetmezken geçiş engellendi. Geçerli durumda pozisyonun fiyatı ve teminatı korunarak havuz güncellendi, yeni dolum oluşmadı ve mutabakat geçti. |
 | GeckoTerminal hız sınırı | PASS | Yerel kota dolunca ağ çağrısı durdu. Pencere açıldığında ve sağlayıcının bekleme süresi sona erdiğinde tarama yeniden çalışabilir. Canlı API sınırında fiyatlar gizlendi. |
+| Solana paper kapanışının kök nedeni | PASS | 16 Aralık 17:58–17 Aralık 03:20 UTC arasında 30.903 karar gözleminin 28’i stratejiye uygundu. Bunlardan 17’si GeckoTerminal hız sınırına, 10’u Solana RPC hız sınırına ve biri fiyat uyuşmazlığına takıldı. Hiç açılış sinyali oluşmadı. |
+| Aday ve fiyat kotası önceliği | PASS | Otomatik test, yeni token akışı yoğunken olgun ve taşınmış adayların korunmasını doğruladı. Güncel sürüm, izole Compose’da 17 Aralık 03:22:57–03:25:00 UTC arasında 150 canlı karar gözlemi ve altı doğrulanmış fiyat kaydetti. Bu aralıkta 0 aday strateji şartlarını sağladı. Chromium’da iki piyasanın paneli çalıştı. Paper defteri mutabakatı her iki bakiye için geçti. |
+| Sahip yoğunlaşması için canlı RPC verisi | BLOCKED | Gerçek bir PumpSwap mint’inde `getAccountInfo` veri döndürdü, `getTokenLargestAccounts` HTTP 429 ve `Retry-After: 10` döndürdü. Yoğunlaşma kontrolü korunuyor. Canlı kabulde bu metodu sunan bir Solana RPC gerekir. |
+| Canlı BEALOD paper işleminin açılış ve kapanışı | BLOCKED | Güncel canlı örneklemde BEALOD açılışı veya kapanışı gerçekleşmedi. Kabul için strateji ve zincir üstü risk kontrollerini geçen bir adayın paper defterinde açılması, doğrulanmış fiyatla kapanması ve mutabakatın geçmesi gerekir. |
 | Açık BEALOD pozisyonuyla canlı graduation | NOT_RUN | Gerçek bir açık BEALOD paper pozisyonunun graduation süreci bu işte gözlenmedi. |
 | Büyük işlem ve holder sahipliği | PASS | Testte yinelenen imzalar ve anomali işaretli takaslar dışlandı. Aynı hesap sahibine ait token bakiyeleri bir arada değerlendirilerek örnek yoğunlaşma reddedildi. |
 | Canlı karşı olgu sonuçlarının örneklem yeterliliği | NOT_RUN | Gözlem arşivi birikiyor. Bu kabul, strateji performansı veya model doğrulaması içermez. |

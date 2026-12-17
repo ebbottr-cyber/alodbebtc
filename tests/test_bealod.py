@@ -270,6 +270,15 @@ class BEALODLedgerTests(unittest.TestCase):
         stale = iter([response(120, [curve(1), pool_account]), response(119, [vault(mint), vault(counter)])])
         self.assertIsNone(PumpSwap(lambda _: next(stale)).verify(quote, counter, old, 119))
 
+    def test_ledger_reports_rejected_position_size_without_opening(self):
+        size_limited = replace(self.quote, liquidity=D(10000))
+        self.ledger.step("bealod", [size_limited], self.signal, self.now, 30, watch=[
+            {"asset": MINT, "signal": "long", "source_at": self.now},
+        ])
+        row = self.ledger.dashboard({"bealod": 30, "etre": 60})["bealod"]["market"]["watch"][0]
+        self.assertEqual(row["paper_status"], "Paper işlem büyüklüğü likidite sınırını aşıyor")
+        self.assertFalse(self.ledger.positions("bealod"))
+
     def test_canonical_migration_preserves_position_and_reconciles(self):
         mint = "BXXwJP4bUsewHbPXjXVN39vimuGZJYXTbLXi5f9Dpump"
         counter = "So11111111111111111111111111111111111111112"

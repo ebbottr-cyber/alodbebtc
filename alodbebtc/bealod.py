@@ -197,7 +197,7 @@ class BEALOD:
             candidates = dict(list(candidates.items())[:30])
         if not candidates:
             return [], {}, []
-        curve_samples = self.curves.read({mint: pump[mint] for mint in candidates if mint in pump})
+        curve_events = {mint: pump[mint] for mint in candidates if mint in pump}
         rows = public_data(DEX + "/tokens/v1/solana/" + ",".join(candidates))
         observed = int(time())
         pools = {}
@@ -237,8 +237,12 @@ class BEALOD:
             -(pair[1].score or D(0)) if pair[1].eligible else D(0),
             -pair[0].quote.liquidity,
         ))
-        limit = min(self.gecko.available(), max(6, len(positions)))
+        urgent = sum(q.quote.asset in positions or decision.eligible or q.quote.asset in research
+                     for q, decision in ranked)
+        limit = min(self.gecko.available(), max(6, len(positions)), urgent + 2)
         queued = ranked[:limit]
+        # Curve metadata is informational. Preserve the RPC window for trading checks.
+        curve_samples = self.curves.cached(curve_events) if urgent else self.curves.read(curve_events)
         quotes, signals, watch = [], {}, {}
         with ThreadPoolExecutor(max_workers=5) as pool:
             for verified, signal, row in pool.map(self._verify, queued, repeat(positions)):
@@ -461,8 +465,11 @@ class BEALOD:
                 "top_ten_owner_pct": D(sum(ranking[:10])) * 100 / supply}
 
     def _rpc_result(self, method, params, minimum_slot):
-        response = self.rpc.read(self.rpc_url, payload={"jsonrpc": "2.0", "id": 1,
-                                                        "method": method, "params": params})
+        try:
+            response = self.rpc.read(self.rpc_url, payload={"jsonrpc": "2.0", "id": 1,
+                                                            "method": method, "params": params})
+        except DataIssue as error:
+            raise DataIssue(f"{method} · {error}") from None
         if response.get("id") != 1 or "error" in response:
             raise DataIssue("Solana RPC risk verisi döndürmedi")
         result = response["result"]

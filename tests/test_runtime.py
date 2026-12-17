@@ -134,6 +134,23 @@ class RuntimeTests(unittest.TestCase):
         self.assertFalse(self.ledger.positions("bealod"))
         self.assertEqual(self.ledger.reconcile()["bealod"]["checked_fills"], 0)
 
+    def test_pump_discovery_keeps_mature_and_migrated_mints_in_a_launch_burst(self):
+        migrated, mature = "A" * 38 + "pump", "B" * 38 + "pump"
+        for index in range(23):
+            suffix = "123456789ABCDEFGHJKLMNPQRSTUVWXYZ"[index]
+            mint = "C" * 37 + suffix + "pump"
+            self.ledger.save_pump_event(parse_event({
+                "txType": "create", "mint": mint, "signature": "D" * 87 + suffix,
+            }, self.now-index))
+        for kind, mint in (("create", mature), ("migrate", migrated)):
+            self.ledger.save_pump_event(parse_event({
+                "txType": kind, "mint": mint, "signature": "E" * 88,
+            }, self.now - 3600))
+        universe = self.ledger.pump_candidates()
+        self.assertEqual(len(universe), 20)
+        self.assertIn(mature, universe)
+        self.assertEqual(next(iter(universe)), migrated)
+
     def test_backup_is_consistent_and_does_not_overwrite(self):
         destination = self.root / "backup.sqlite3"
         Paper.backup(self.data, destination)
