@@ -11,6 +11,7 @@ from urllib.error import HTTPError
 from urllib.parse import urlsplit
 
 from .bealod_strategy import VERSION, Decision, PoolContext, evaluate
+from .bealod_adaptive import candidates as adaptive_candidates
 from .config import MINT
 from .markets import D, Quote, Signal, amount, public_data, retry_delay
 from .pump_curve import CurveReader
@@ -232,6 +233,20 @@ class BEALOD:
              if item.quote.asset in research else evaluate(item.quote, item.context, self.settings.bealod, observed))
             for item in pools.values()
         ]
+        # Shadow only: never alter ranking, signals or execution authorization.
+        adaptive_shadow = {}
+        for item, decision in ranked:
+            if item.quote.asset in positions or item.quote.asset in research:
+                continue
+            try:
+                results = adaptive_candidates(item.quote, item.context, self.settings.bealod, observed)
+                adaptive_shadow[item.quote.asset] = {
+                    "mode": "SHADOW_ONLY",
+                    "strategies": {name: {"eligible": result.eligible, "reason": result.reason}
+                                   for name, result in results.items()},
+                }
+            except DATA_ERRORS:
+                adaptive_shadow[item.quote.asset] = {"mode": "SHADOW_ONLY", "status": "INVALID_DATA"}
         ranked.sort(key=lambda pair: (
             pair[0].quote.asset not in positions, not pair[1].eligible, pair[0].quote.asset not in research,
             -(pair[1].score or D(0)) if pair[1].eligible else D(0),
@@ -258,6 +273,8 @@ class BEALOD:
             watch[item.quote.asset] = row
         watch.update({mint: row for mint, row in candidates.items() if mint not in watch})
         for mint, row in watch.items():
+            if mint in adaptive_shadow:
+                row["adaptive_shadow"] = adaptive_shadow[mint]
             if mint in research:
                 row["research_only"] = True
                 row["risk_status"] = "Yalnızca karşı olgu gözlemi"
