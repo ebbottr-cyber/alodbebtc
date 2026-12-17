@@ -2,43 +2,122 @@
 <html lang="tr">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#0b1017">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0b0f14">
   <title>ALODBEBTC — AI Crypto Trading Terminal</title>
   <link rel="stylesheet" href="/styles.css">
-  <script src="/app.js" defer></script>
+  <script type="module" src="/app.js"></script>
 </head>
-<body>
-  <aside class="rail">
+<body class="shell">
+  <header class="topbar">
     <a class="brand" href="#bealod" aria-label="ALODBEBTC ana sayfa">
-      <span class="brand-mark" aria-hidden="true">A</span>
-      <span><strong>ALODBE<span class="accent">BTC</span></strong><small>AI Crypto Trading Terminal</small></span>
+      <span class="brand-mark" aria-hidden="true"></span>
+      <strong>ALODBE<b>BTC</b></strong>
     </a>
-    <nav aria-label="Piyasalar">
-      <p class="caption">PİYASALAR</p>
-      <a href="#bealod" data-engine="bealod"><span class="engine-icon sol" aria-hidden="true">≋</span><span><strong>BEALOD</strong><small>Solana Meme Coin</small></span></a>
-      <a href="#etre" data-engine="etre"><span class="engine-icon bn" aria-hidden="true">◆</span><span><strong>ETRE</strong><small>Binance USDⓈ-M</small></span></a>
+    <span class="brand-description">AI Crypto Trading Terminal</span>
+    <span class="paper-tag"><span class="dot" aria-hidden="true"></span> Paper trading</span>
+  </header>
+  <nav class="market-strip" aria-label="Piyasa özeti">
+    <a href="#etre" data-page="etre">
+      <span class="strip-name">Binance USDⓈ-M</span>
+      <strong id="etre-strip-value">—</strong><span id="etre-strip-unit" class="strip-unit">USDT</span>
+      <span id="etre-strip-state" class="strip-state" aria-label="Binance USDⓈ-M durumu">Bekleniyor</span>
+    </a>
+    <a href="#bealod" data-page="bealod">
+      <span class="strip-name">Solana Meme Coin</span>
+      <strong id="bealod-strip-value">—</strong><span id="bealod-strip-unit" class="strip-unit">USD</span>
+      <span id="bealod-strip-state" class="strip-state" aria-label="Solana durumu">Bekleniyor</span>
+    </a>
+  </nav>
+  <aside class="rail">
+    <nav aria-label="Terminal menüsü">
+      <p class="caption">Piyasalar</p>
+      <a href="#etre" data-page="etre">Binance Futures <small>ETRE</small></a>
+      <a href="#bealod" data-page="bealod">Solana Meme Coin <small>BEALOD</small></a>
+      <p class="caption">Araştırma</p>
+      <a href="#haberler" data-page="haberler">Haberler</a>
+      <a href="#yapay-zeka" data-page="yapay-zeka">AI durum ekranı</a>
     </nav>
-    <div class="rail-foot"><span class="dot"></span> Otomatik paper trading</div>
   </aside>
-  <main>
-    <header class="topbar">
-      <span>İşlem terminali <span class="slash">/</span> <strong id="top-engine">BEALOD</strong></span>
-      <span class="paper-tag"><span class="dot"></span> PAPER TRADING</span>
-    </header>
-    <div class="workspace">
+  <main id="terminal">
+    <nav class="workspace-tabs" aria-label="Çalışma alanları">
+      <a href="#etre" data-page="etre">Binance <span>Futures</span></a>
+      <a href="#bealod" data-page="bealod">Solana <span>Meme Coin</span></a>
+      <a href="#haberler" data-page="haberler">Haberler</a>
+      <a href="#yapay-zeka" data-page="yapay-zeka">Yapay zekâ</a>
+    </nav>
+    <div class="workspace" id="workspace" data-market="bealod">
       <header class="heading">
-        <div><p class="caption" id="market">SOLANA · MEME COIN</p><h1 id="title">BEALOD</h1></div>
-        <div class="market-state"><span id="status" class="state" role="status">Yükleniyor</span><span id="updated">—</span></div>
+        <div class="heading-title">
+          <h1 id="title">Solana Meme Coin</h1>
+          <span id="market" class="market-engine">BEALOD</span>
+          <span id="market-symbol" class="market-symbol" hidden></span>
+        </div>
+        <div class="market-state">
+          <button class="watch-toggle" id="watch-toggle" type="button" aria-controls="watch-panel" aria-expanded="false">İzleme</button>
+          <span id="status" class="state" role="status">Yükleniyor</span>
+          <span id="updated">—</span>
+        </div>
       </header>
       <p id="notice" role="alert" hidden></p>
-      <div class="metrics">
-        <article><span>Özsermaye</span><strong id="equity">—</strong></article>
-        <article><span>Kullanılabilir bakiye</span><strong id="cash">—</strong></article>
-        <article><span>Gerçekleşen K/Z</span><strong id="pnl">—</strong></article>
-        <article><span>Açık pozisyon</span><strong id="position-count">—</strong></article>
-      </div>
-      <div class="panels">
+      <div id="research-area" hidden></div>
+      <div id="trading-area" class="market-terminal">
+        <dl class="quote-strip" id="instrument-quote" aria-label="Seçili varlığın piyasa verileri"></dl>
+        <div class="market-workspace">
+          <aside class="card watch-panel" id="watch-panel" aria-labelledby="watch-title">
+            <header><h2 id="watch-title">İzleme listesi</h2><span id="watch-count">—</span></header>
+            <label class="watch-search">
+              <span class="visually-hidden">Varlık ara</span>
+              <input id="watch-search" type="search" placeholder="Varlık ara" autocomplete="off">
+            </label>
+            <div id="watchlist" class="watchlist"><p class="empty">İlk piyasa taraması bekleniyor.</p></div>
+          </aside>
+          <section class="card instrument" id="instrument-card" aria-labelledby="instrument-title">
+            <header><h2 id="instrument-title" tabindex="-1">Fiyat ve paper işlemler</h2><span id="chart-currency">USD</span></header>
+            <div class="chart-controls">
+              <select id="instrument-select" aria-label="Grafik varlığı"></select>
+              <div class="chart-periods" role="group" aria-label="Grafik dönemi">
+                <button type="button" data-period="3600" aria-pressed="false">1 sa</button>
+                <button type="button" data-period="21600" aria-pressed="false">6 sa</button>
+                <button type="button" data-period="172800" aria-pressed="true">48 sa</button>
+              </div>
+            </div>
+            <div class="price-plot">
+              <canvas id="price-chart" role="img" aria-label="Piyasa fiyatı ve gerçekleşen paper işlemler" hidden></canvas>
+              <div id="price-markers"></div>
+              <p id="price-empty" class="empty" role="status">İlk fiyat gözlemi bekleniyor.</p>
+            </div>
+            <div class="chart-footer">
+              <span class="legend-long">LONG</span><span class="legend-short">SHORT</span>
+              <p id="fill-detail" class="fill-detail" aria-live="polite">Dolum fiyatı için işlem etiketini seç.</p>
+            </div>
+          </section>
+          <aside class="market-ticket" aria-label="Paper hesap ve risk">
+            <section class="card paper-account" aria-labelledby="account-title">
+              <header><h2 id="account-title">Paper hesap</h2><span id="account-currency">USD</span></header>
+              <dl class="metrics">
+                <div><dt>Özsermaye</dt><dd id="equity">—</dd></div>
+                <div><dt>Kullanılabilir bakiye</dt><dd id="cash">—</dd></div>
+                <div><dt>Gerçekleşen K/Z</dt><dd id="pnl">—</dd></div>
+                <div><dt>Açık pozisyon</dt><dd id="position-count">—</dd></div>
+              </dl>
+            </section>
+            <section class="card risk">
+              <header><h2>Risk limitleri</h2></header>
+              <dl id="risk-values"></dl>
+            </section>
+          </aside>
+        </div>
+        <section class="card activity" aria-label="Piyasa ve işlem defteri">
+          <div class="activity-head" role="group" aria-label="İşlem görünümleri">
+            <button type="button" data-table="watch" aria-pressed="true">Piyasa taraması</button>
+            <button type="button" data-table="positions" aria-pressed="false">Açık pozisyonlar</button>
+            <button type="button" data-table="fills" aria-pressed="false">İşlem geçmişi</button>
+            <button type="button" data-table="decisions" aria-pressed="false">Strateji kararları</button>
+            <button type="button" data-table="counterfactuals" aria-pressed="false">Reddedilen adaylar</button>
+          </div>
+          <div id="table-area" class="table-area"><p class="empty">Piyasa verisi yükleniyor.</p></div>
+        </section>
         <section class="card performance">
           <header><h2>Özsermaye geçmişi</h2><span>Son 48 saat</span></header>
           <div class="chart">
@@ -46,19 +125,7 @@
             <p id="chart-empty" class="empty">Grafik için iki özsermaye kaydı gerekir.</p>
           </div>
         </section>
-        <section class="card risk">
-          <header><h2>Risk limitleri</h2></header>
-          <dl id="risk-values"></dl>
-        </section>
       </div>
-      <section class="card activity">
-        <div class="activity-head" role="group" aria-label="İşlem görünümleri">
-          <button data-table="watch" aria-pressed="true">Piyasa taraması</button>
-          <button data-table="positions" aria-pressed="false">Açık pozisyonlar</button>
-          <button data-table="fills" aria-pressed="false">İşlem geçmişi</button>
-        </div>
-        <div id="table-area" class="table-area"><p class="empty">Piyasa verisi yükleniyor.</p></div>
-      </section>
     </div>
   </main>
 </body>

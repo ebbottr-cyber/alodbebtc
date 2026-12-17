@@ -1,0 +1,53 @@
+name: Windows Server 2022 acceptance
+
+on:
+  push:
+    branches: ['develop/alodbebtc-master']
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    runs-on: windows-2022
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m unittest discover -s tests -v
+      - run: python scripts/package_windows.py dist/ALODBEBTC-Windows.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ALODBEBTC-Windows
+          path: dist/ALODBEBTC-Windows.zip
+      - name: Install, update and rollback the isolated paper task
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $root = Join-Path $env:ProgramData "ALODBEBTC-CI-$env:GITHUB_RUN_ID"
+          $unpacked = Join-Path $env:RUNNER_TEMP "ALODBEBTC-Package-$env:GITHUB_RUN_ID"
+          $python = (Get-Command python.exe).Source
+          Expand-Archive -LiteralPath 'dist\ALODBEBTC-Windows.zip' -DestinationPath $unpacked
+          $manage = Join-Path $unpacked 'ALODBEBTC\deploy\windows\Manage-ALODBEBTC.ps1'
+          try {
+            & $manage -Action Install -Root $root -Python $python -Port 13130
+            $manifest = Join-Path $root 'installation.json'
+            $original = (Get-Content -Raw $manifest | ConvertFrom-Json).Current
+            & $manage -Action Update -Root $root
+            $afterUpdate = Get-Content -Raw $manifest | ConvertFrom-Json
+            if ($afterUpdate.Previous -ne $original -or -not (Test-Path $afterUpdate.Backup)) {
+              throw 'The Windows update did not retain the earlier release and database backup.'
+            }
+            & $manage -Action Rollback -Root $root
+            if ((Get-Content -Raw $manifest | ConvertFrom-Json).Current -ne $original) {
+              throw 'The Windows rollback did not restore the original application release.'
+            }
+          } finally {
+            $task = Get-ScheduledTask -TaskName 'ALODBEBTC-Paper' -ErrorAction SilentlyContinue
+            if ($task -and $task.Description -eq "ALODBEBTC paper-only | $root") {
+              if ($task.State -eq 'Running') { Stop-ScheduledTask -TaskName 'ALODBEBTC-Paper' }
+              Unregister-ScheduledTask -TaskName 'ALODBEBTC-Paper' -Confirm:$false
+            }
+          }

@@ -1,0 +1,28 @@
+name: alodbebtc
+
+services:
+  terminal:
+    build: .
+    restart: unless-stopped
+    init: true
+    stop_grace_period: 45s
+    read_only: true
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    environment:
+      ALODBEBTC_MODE: paper
+      ALODBEBTC_SOLANA_RPC_URL: "${ALODBEBTC_SOLANA_RPC_URL:-}"
+    ports:
+      - "127.0.0.1:${ALODBEBTC_BIND_PORT:-3000}:3000"
+    volumes:
+      - paper-data:/app/var
+    healthcheck:
+      test: ["CMD", "python", "-c", "from urllib.request import urlopen; urlopen('http://127.0.0.1:3000/api/health', timeout=3).close()"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+
+volumes:
+  paper-data:
