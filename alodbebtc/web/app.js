@@ -361,7 +361,7 @@ function tableData(engine, data) {
   return {
     headers: ["Varlık", "Doğrulanmış USD", "Fiyat kontrolü", "Giriş riski", "İşlem zamanı",
       "Keşif", "Havuz evresi", "Strateji puanı", "Strateji gerekçesi", "DEX gözlemi (USD)", "5 dk değişim", "5 dk hacim", "Likidite", "Sinyal", "Mint", "Kurucu arşivi", "Bonding curve",
-      "Büyük işlem A/S", "Aynı slot alıcıları", "İlk 90 sn alıcıları"],
+      "Büyük işlem A/S", "Aynı slot alıcıları", "İlk 90 sn alıcıları", "V3 Gözlem adayları"],
     rows: data.market.watch.map((r) => [r.symbol, number(r.price, 12), r.data_status ?? "—",
       r.risk_status ?? "—", timestamp(r.source_at),
       r.discovery?.kind === "migrate" ? "Graduation" : r.discovery?.kind === "create" ? "Pump.fun keşfi" : "—",
@@ -378,7 +378,12 @@ function tableData(engine, data) {
         : "—",
       r.trade_activity ? `${r.trade_activity.large_buys} / ${r.trade_activity.large_sells}` : "—",
       number(r.trade_activity?.largest_same_slot_buyers, 0),
-      number(r.trade_activity?.early_buyers, 0)]),
+      number(r.trade_activity?.early_buyers, 0),
+      r.adaptive_shadow?.mode === "SHADOW_ONLY"
+        ? (Object.entries(r.adaptive_shadow.strategies ?? {})
+            .filter(([, result]) => result?.eligible === true)
+            .map(([name]) => name).join(", ") || (r.adaptive_shadow.status === "INVALID_DATA" ? "Geçersiz veri" : "Uygun aday yok"))
+        : "—"]),
     assets: data.market.watch.map((r) => r.asset), assetColumn: 0,
     empty: "Solana’da kullanılabilir aday bulunamadı.",
   };
