@@ -10,7 +10,7 @@ from pathlib import Path
 from time import time
 from unittest.mock import patch
 
-from alodbebtc.bealod import BEALOD, DEX, TOKEN_PROGRAMS, Trade, trade_activity
+from alodbebtc.bealod import BEALOD, DEX, TOKEN_PROGRAMS, DataIssue, Feed, Trade, trade_activity
 from alodbebtc.config import ROOT, Settings
 from alodbebtc.markets import D, PoolTransition, Quote, Signal
 from alodbebtc.paper import DB_VERSION, Paper
@@ -130,6 +130,21 @@ class BEALODMarketTests(unittest.TestCase):
         _, signals, rows = self.poll()
         self.assertFalse(signals)
         self.assertEqual(rows[0]["risk_status"], "Token hesapları doğrulanamadı")
+
+    def test_gecko_quota_suppresses_requests_until_the_window_recovers(self):
+        feed = Feed("Gecko", requests_per_minute=2)
+        with patch("alodbebtc.bealod.time", return_value=100) as clock, patch(
+                "alodbebtc.bealod.public_data", return_value={"data": []}) as source:
+            feed.read("https://example.invalid")
+            feed.read("https://example.invalid")
+            self.assertEqual(feed.available(), 0)
+            with self.assertRaises(DataIssue):
+                feed.read("https://example.invalid")
+            self.assertEqual(source.call_count, 2)
+            clock.return_value = 161
+            self.assertEqual(feed.available(), 2)
+            feed.read("https://example.invalid")
+            self.assertEqual(source.call_count, 3)
 
     def test_accounts_with_same_holder_are_combined(self):
         self.holders[0]["amount"] = "150"

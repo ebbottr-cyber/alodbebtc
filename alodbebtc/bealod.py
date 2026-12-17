@@ -1,4 +1,5 @@
 import os
+from collections import deque
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import asdict, dataclass, replace
 from datetime import datetime
@@ -33,15 +34,34 @@ class DataIssue(ValueError):
 
 
 class Feed:
-    def __init__(self, label):
+    def __init__(self, label, requests_per_minute=None):
         self.label = label
         self.lock = Lock()
         self.retry_at = 0
+        self.requests_per_minute = requests_per_minute
+        self.requests = deque()
+
+    def _available(self, now):
+        while self.requests and now - self.requests[0] >= 60:
+            self.requests.popleft()
+        return self.requests_per_minute - len(self.requests)
+
+    def available(self):
+        with self.lock:
+            now = time()
+            if now < self.retry_at:
+                return 0
+            return self._available(now) if self.requests_per_minute is not None else float("inf")
 
     def read(self, url, **options):
         with self.lock:
-            if time() < self.retry_at:
+            now = time()
+            if now < self.retry_at:
                 raise DataIssue(f"{self.label} hız sınırı")
+            if self.requests_per_minute is not None:
+                if not self._available(now):
+                    raise DataIssue(f"{self.label} tarama kotası doldu")
+                self.requests.append(now)
         try:
             return public_data(url, timeout=5, **options)
         except HTTPError as error:
@@ -128,7 +148,7 @@ class BEALOD:
         self.settings = settings
         self.pump_candidates = pump_candidates
         self.counterfactual_targets = None
-        self.gecko = Feed("GeckoTerminal")
+        self.gecko = Feed("GeckoTerminal", requests_per_minute=12)
         self.rpc = Feed("Solana RPC")
         self.rpc_url = os.environ.get("ALODBEBTC_SOLANA_RPC_URL") or SOLANA
         rpc_location = urlsplit(self.rpc_url)
@@ -213,11 +233,12 @@ class BEALOD:
             for item in pools.values()
         ]
         ranked.sort(key=lambda pair: (
-            pair[0].quote.asset not in positions, pair[0].quote.asset not in research, not pair[1].eligible,
+            pair[0].quote.asset not in positions, not pair[1].eligible, pair[0].quote.asset not in research,
             -(pair[1].score or D(0)) if pair[1].eligible else D(0),
             -pair[0].quote.liquidity,
         ))
-        queued = ranked[:10]
+        limit = min(self.gecko.available(), max(6, len(positions)))
+        queued = ranked[:limit]
         quotes, signals, watch = [], {}, {}
         with ThreadPoolExecutor(max_workers=5) as pool:
             for verified, signal, row in pool.map(self._verify, queued, repeat(positions)):
@@ -226,8 +247,11 @@ class BEALOD:
                     quotes.append(verified)
                 if signal is not None:
                     signals[row["asset"]] = signal
-        for item, decision in ranked[10:]:
-            watch[item.quote.asset] = item.watch(decision)
+        for item, decision in ranked[limit:]:
+            row = item.watch(decision)
+            if not limit:
+                row.update(data_status="GeckoTerminal taraması beklemede", risk_status="Fiyat doğrulanamadı")
+            watch[item.quote.asset] = row
         watch.update({mint: row for mint, row in candidates.items() if mint not in watch})
         for mint, row in watch.items():
             if mint in research:
