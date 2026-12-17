@@ -264,7 +264,7 @@ function tableData(engine, data) {
   };
   return {
     headers: ["Varlık", "Doğrulanmış USD", "Fiyat kontrolü", "Giriş riski", "İşlem zamanı",
-      "Keşif", "Havuz evresi", "Strateji puanı", "Strateji gerekçesi", "DEX gözlemi (USD)", "5 dk değişim", "5 dk hacim", "Likidite", "Sinyal", "Mint", "Kurucu arşivi"],
+      "Keşif", "Havuz evresi", "Strateji puanı", "Strateji gerekçesi", "DEX gözlemi (USD)", "5 dk değişim", "5 dk hacim", "Likidite", "Sinyal", "Mint", "Kurucu arşivi", "Bonding curve"],
     rows: data.market.watch.map((r) => [r.symbol, number(r.price, 12), r.data_status ?? "—",
       r.risk_status ?? "—", timestamp(r.source_at),
       r.discovery?.kind === "migrate" ? "Graduation" : r.discovery?.kind === "create" ? "Pump.fun keşfi" : "—",
@@ -274,6 +274,10 @@ function tableData(engine, data) {
       number(r.liquidity), direction(r.signal), r.asset,
       r.discovery?.creator_history
         ? `${r.discovery.creator.slice(0, 8)}… · ${r.discovery.creator_history.observed_launches} token · ${r.discovery.creator_history.observed_graduations} geçiş`
+        : "—",
+      r.discovery?.curve_sample
+        ? r.discovery.curve_sample.complete ? "Tamamlandı"
+          : `Kalan ham miktar · ${BigInt(r.discovery.curve_sample.remaining_token_raw).toLocaleString("tr-TR")}`
         : "—"]),
     assets: data.market.watch.map((r) => r.asset), assetColumn: 0,
     empty: "Solana’da kullanılabilir aday bulunamadı.",

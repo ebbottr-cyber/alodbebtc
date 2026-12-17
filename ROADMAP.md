@@ -16,7 +16,8 @@
 - [x] V2.1 veri ve güvenlik temeli, mint/dondurma yetkisi, yoğunlaşma, yakın satış, güncel fiyat ve likidite kontrolü.
 - [x] Momentumu, hacim ivmesini, alım baskısını ve havuz yaşam evresini birleştiren açıklanabilir strateji, karar arşivi ve panel görünümü.
 - [x] PumpPortal WebSocket ile token keşfi, ilk bonding curve adresi ve graduation olayı arşivi.
-- [ ] Bonding curve doluluk ilerlemesinin veri temelli takibi.
+- [x] Onaylı Solana RPC hesabından bonding curve rezervleri ve tamamlanma durumu.
+- [ ] Bağımsız kaynaklarla ve tarihsel başlangıç rezervleriyle doluluk yüzdesinin doğrulanması.
 - [x] Creator adresinin gözlemlenen token oluşturma ve graduation geçmişi.
 - [ ] Doğrulanmış creator değerlendirmesi, smart money ve whale takibi, bundle/sniper/rug örüntüleri.
 - [ ] Holder sahipliği ve pozisyon büyüklüğünde satış gerçekleşebilirliği. Mevcut kontrol token hesabı yoğunlaşmasına ve yakın satış işlemine dayanır.

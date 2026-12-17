@@ -12,6 +12,7 @@ from urllib.parse import urlsplit
 from .bealod_strategy import VERSION, Decision, PoolContext, evaluate
 from .config import MINT
 from .markets import D, Quote, Signal, amount, public_data, retry_delay
+from .pump_curve import CurveReader
 
 DEX = "https://api.dexscreener.com"
 GECKO_POOLS = "https://api.geckoterminal.com/api/v2/networks/solana/pools/"
@@ -95,6 +96,7 @@ class BEALOD:
         if (rpc_location.scheme != "https" or not rpc_location.hostname
                 or rpc_location.username or rpc_location.password or rpc_location.fragment):
             raise ValueError("Solana RPC URL must be HTTPS")
+        self.curves = CurveReader(self.rpc_url, Feed("Solana curve RPC").read)
 
     def poll(self, positions):
         # Open mints take priority even if the discovery feed is unavailable.
@@ -134,6 +136,7 @@ class BEALOD:
             candidates = dict(list(candidates.items())[:30])
         if not candidates:
             return [], {}, []
+        curve_samples = self.curves.read({mint: pump[mint] for mint in candidates if mint in pump})
         rows = public_data(DEX + "/tokens/v1/solana/" + ",".join(candidates))
         observed = int(time())
         pools = {}
@@ -182,7 +185,7 @@ class BEALOD:
                 row["risk_status"] = "Yalnızca karşı olgu gözlemi"
             event = pump.get(mint)
             if event:
-                row["discovery"] = event
+                row["discovery"] = {**event, "curve_sample": curve_samples.get(mint)}
                 if event["kind"] == "migrate" and mint in positions and mint not in pools:
                     row["risk_status"] = "Geçiş bildirildi · giriş havuzunda fiyat bekleniyor"
         return quotes, signals, list(watch.values())

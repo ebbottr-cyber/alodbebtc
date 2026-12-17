@@ -1,6 +1,7 @@
 import base64
 import json
 import os
+import struct
 import subprocess
 import sys
 import tempfile
@@ -21,6 +22,7 @@ from alodbebtc.markets import D, Quote, Signal, retry_delay
 from alodbebtc.news import News, parse_feed
 from alodbebtc.panel_auth import PanelAuth
 from alodbebtc.paper import Paper
+from alodbebtc.pump_curve import DISCRIMINATOR, PROGRAM, decode_curve, matching_curve
 from alodbebtc.pumpportal import parse_event
 
 
@@ -193,6 +195,20 @@ class FeaturesTests(unittest.TestCase):
         self.assertEqual(rejected.reason, "Hacim ivmesi yetersiz")
         self.assertFalse(rejected.eligible)
         self.assertLess(rejected.score, scored.score)
+
+    def test_pump_curve_pda_and_account_layout(self):
+        mint = "41johMKbjXEKzbGSwx3o9Mdf7yEd8bLZR4Lee4T7pump"
+        curve = "E1mtZamPa1CJUJoBRxgNruHUkexAE26SXeocYWfih8VT"
+        self.assertTrue(matching_curve(mint, curve))
+        self.assertFalse(matching_curve(mint, "GLvYguBXJA5c5aGNncZqLLE3aDWuX15qfj4ev7H22n1P"))
+        encoded = base64.b64encode(DISCRIMINATOR + struct.pack("<5QB", 100, 200, 30, 140, 150, 0)).decode()
+        account = {"owner": PROGRAM, "executable": False, "data": [encoded, "base64"]}
+        decoded = decode_curve(account, 10, 1000)
+        self.assertEqual((decoded["remaining_token_raw"], decoded["quote_reserve_raw"], decoded["slot"]),
+                         ("30", "140", 10))
+        self.assertFalse(decoded["complete"])
+        with self.assertRaises(ValueError):
+            decode_curve({**account, "owner": mint}, 10, 1000)
 
     def test_rss_picks_real_source_domain_and_drops_invalid_records(self):
         now = int(time())

@@ -4,7 +4,7 @@
 
 | Kontrol | Sonuç | Kanıt |
 | --- | --- | --- |
-| Veri doğrulaması ve fail-closed | PASS | 30 otomatik test; eski/uyuşmayan fiyat, eksik aday verisi ve risk verisi, RPC/rate-limit davranışı ve paper modundan sapmanın reddi. |
+| Veri doğrulaması ve fail-closed | PASS | 31 otomatik test; eski/uyuşmayan fiyat, eksik aday verisi ve risk verisi, RPC/rate-limit davranışı ve paper modundan sapmanın reddi. |
 | Panel kimlik doğrulaması ve emir yasağı | PASS | Panel ve veri uçları anonim istekte HTTP 401, kimlikli okumada 200. POST emir isteği HTTP 405. Yalnızca sağlık ucu kimliksiz. |
 | Kalıcı arşiv, migration ve tek süreç | PASS | Eski defter şeması migration testi, doğrulanmış fiyat ve reddedilen karar arşivi. Aynı Docker volume’üyle ikinci süreç reddedildi. |
 | Docker kurulumu ve restart recovery | PASS | İzole Compose kurulumu sağlıklı. Cloud testinde doğrulanan CA paketi salt okunur bağlandı. Yeniden başlatma sonrası üç ETRE dolumu ve nakit korundu, tekrar emir oluşmadı. |
@@ -20,6 +20,7 @@
 | --- | --- | --- |
 | PumpPortal keşfi ve graduation kaydı | PASS | Genel WebSocket iki aboneliği onayladı. Canlı oluşturma ve migration olayları gözlendi. Arşiv testi aynı imzanın yeniden gelmesini ve sırası değişen olaylarda mint kimliğinin korunmasını sınadı. |
 | Açıklanabilir puan ve creator gözlem arşivi | PASS | Testte puan bileşenlerinin toplamı ve hacim eşiğinin puandan bağımsız çalışması denetlendi. Yeniden gelen olaylar kurucu sayımını artırmadı. |
+| Pump.fun bonding curve çözümlemesi | PASS | Gerçek mint ve curve çiftiyle hesap adresi doğrulandı. Şema testi rezervleri okudu ve farklı program sahibini reddetti. |
 | Karşı olgu gözlemi | PASS | Testte 15 ve 60 dakikalık hedefler yazıldı. Farklı havuz fiyatı sonucu kapatmadı. Uygun zaman penceresindeki aynı havuz fiyatı gözlemi güncelledi ve emir oluşmadı. |
 | Canlı karşı olgu sonuçlarının örneklem yeterliliği | NOT_RUN | Gözlem arşivi birikiyor. Bu kabul, strateji performansı veya model doğrulaması içermez. |
 
