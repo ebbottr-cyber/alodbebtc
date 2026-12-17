@@ -10,6 +10,7 @@
 | Docker kurulumu ve restart recovery | PASS | İzole Compose kurulumu sağlıklı. Cloud testinde doğrulanan CA paketi salt okunur bağlandı. Yeniden başlatma sonrası üç ETRE dolumu ve nakit korundu, tekrar emir oluşmadı. |
 | Paper defteri mutabakatı | PASS | Otomatik testte açılış, kapanış, ücret ve kasıtlı nakit tutarsızlığı sınandı. Bulut defterinde üç ETRE dolumu mutabık. Canlı taramada BEALOD dolumu oluşmadı. Eski veritabanları için mutabakat migration anındaki bakiyeden sonraki dolumları kapsar. |
 | Grafik, Haberler ve AI görünümü | PASS | 390 px Chromium testinde gerçek ETRE paper dolumuyla grafik işaretinin zamanı ve fiyatı, kaynak bağlantılı RSS haberleri ve LightGBM, River, Akademi durum ekranı doğrulandı. |
+| Cyberbot Next arayüzünün iki piyasaya entegrasyonu | PASS | Paylaşılan `CyberbotNext-34025a3-Panel.zip` arşivinden uyarlanan panel 1440 px ve 390 px Chromium’da kontrol edildi. ETRE ve BEALOD arasında grafik geçişi, izleme filtresi, dönem seçimi, gerçek paper dolum etiketi, Haberler ve AI ekranı çalıştı. |
 | Windows ZIP paket bütünlüğü | PASS | ZIP üretildi ve arşiv testi yapıldı. |
 | Windows Server 2022 servis kurulum/güncelleme/geri alma | PASS | GitHub Windows 2022 çalıştırmasında temiz kurulum, yedekli güncelleme ve önceki uygulama sürümüne dönüş geçti. [Aşama 1 doğrulaması](https://github.com/ebbottr-cyber/alodbebtc/actions/runs/49868156267) |
 | Tailscale erişimi ve cihaz erişim politikası | NOT_RUN | Bu test ortamı bir kullanıcı tailnet’ine bağlanmadı. |

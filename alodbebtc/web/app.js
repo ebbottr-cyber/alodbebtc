@@ -4,8 +4,8 @@ const byId = (id) => document.getElementById(id);
 const labels = {
   haberler: { title: "Haberler", market: "KRİPTO HABER AKIŞI" },
   "yapay-zeka": { title: "Yapay zekâ", market: "MODEL VE AKADEMİ DURUMU" },
-  bealod: { title: "BEALOD", market: "SOLANA · MEME COIN", currency: "USD" },
-  etre: { title: "ETRE", market: "BINANCE · USDⓈ-M FUTURES", currency: "USDT" },
+  bealod: { title: "Solana Meme Coin", market: "BEALOD", currency: "USD" },
+  etre: { title: "Binance USDⓈ-M Futures", market: "ETRE", currency: "USDT" },
 };
 const number = (value, digits = 2) => value == null ? "—" :
   new Intl.NumberFormat("tr-TR", { maximumFractionDigits: digits }).format(Number(value));
@@ -19,6 +19,11 @@ const resources = new Map();
 const priceRequests = new Set();
 const bealodTables = new Set(["decisions", "counterfactuals"]);
 let displayedInstrument;
+let displayedPage;
+let chartPeriod = 172800;
+
+const fillHint = "Dolum fiyatı için işlem etiketini seç.";
+const statusLabels = { ready: "Aktif", warming: "Bekleniyor", no_data: "Veri bekliyor", paused: "Duraklatıldı", error: "Hata" };
 
 function activePage() {
   const page = location.hash.slice(1);
@@ -103,6 +108,93 @@ function instruments(data) {
   return new Map(ordered.filter(item => item.asset).map(item => [item.asset, item.symbol]));
 }
 
+function renderMarketStrip() {
+  for (const engine of ["etre", "bealod"]) {
+    const { market } = dataset[engine];
+    const quote = market.watch.find(item => item.asset === selected[engine] && item.price != null)
+      ?? market.watch.find(item => item.price != null);
+    const status = byId(engine + "-strip-state");
+    byId(engine + "-strip-value").textContent = number(quote?.price, engine === "etre" ? 4 : 8);
+    byId(engine + "-strip-unit").textContent = quote?.symbol ?? labels[engine].currency;
+    byId(engine + "-strip-unit").title = labels[engine].currency;
+    status.dataset.state = market.status;
+    status.textContent = statusLabels[market.status] ?? "Bekleniyor";
+    status.title = market.detail;
+  }
+}
+
+function setWatchOpen(open) {
+  byId("watch-panel").classList.toggle("is-open", open);
+  const button = byId("watch-toggle");
+  button.setAttribute("aria-expanded", String(open));
+  button.textContent = open ? "İzlemeyi gizle" : "İzleme";
+}
+
+function renderWatchlist(engine, data) {
+  const search = byId("watch-search").value.trim().toLocaleLowerCase("tr");
+  const entries = new Map(data.market.watch.map(item => [item.asset, item]));
+  for (const position of data.positions) {
+    if (!entries.has(position.asset)) entries.set(position.asset, position);
+  }
+  const results = [...entries.values()].filter(item =>
+    !search || item.symbol.toLocaleLowerCase("tr").includes(search) || item.asset.toLowerCase().includes(search)
+  );
+  byId("watch-count").textContent = search ? `${results.length} / ${entries.size}` : number(entries.size, 0);
+  const list = byId("watchlist");
+  const fingerprint = JSON.stringify([engine, selected[engine],
+    results.map(item => [item.asset, item.symbol, item.price])]);
+  if (list.dataset.snapshot === fingerprint) return;
+  const scroll = list.scrollTop;
+  const focused = list.contains(document.activeElement) ? document.activeElement.dataset.asset : null;
+  list.dataset.snapshot = fingerprint;
+  list.replaceChildren(...results.map(item => {
+    const button = researchNode("button", "", "watch-entry");
+    button.type = "button";
+    button.dataset.asset = item.asset;
+    button.title = item.asset;
+    button.setAttribute("aria-pressed", String(item.asset === selected[engine]));
+    button.append(researchNode("strong", item.symbol), researchNode("span", number(item.price, engine === "etre" ? 4 : 9)));
+    button.addEventListener("click", () => {
+      const mobileWatch = getComputedStyle(byId("watch-toggle")).display !== "none";
+      if (mobileWatch) setWatchOpen(false);
+      selectInstrument(engine, item.asset, mobileWatch);
+    });
+    return button;
+  }));
+  if (!results.length) {
+    list.append(researchNode("p", search ? "Eşleşen varlık bulunamadı." : "İzleme listesi için veri bekleniyor.", "empty"));
+  }
+  list.scrollTop = scroll;
+  if (focused) [...list.children].find(item => item.dataset.asset === focused)?.focus({ preventScroll: true });
+}
+
+function renderQuote(engine, data, assets) {
+  const asset = selected[engine];
+  const quote = data.market.watch.find(item => item.asset === asset);
+  const symbol = byId("market-symbol");
+  symbol.textContent = assets.get(asset) ?? "";
+  symbol.hidden = !asset;
+  const money = (value) => value == null ? "—" : number(value, engine === "etre" ? 6 : 12) + " " + labels[engine].currency;
+  const values = engine === "etre" ? [
+    ["Orta fiyat", money(quote?.price)],
+    ["Alış", money(quote?.bid)],
+    ["Satış", money(quote?.ask)],
+    ["ETRE yönü", direction(quote?.signal)],
+    ["Son kotasyon", timestamp(quote?.source_at ?? quote?.observed)],
+  ] : [
+    ["Doğrulanmış fiyat", money(quote?.price)],
+    ["5 dk değişim", quote?.change == null ? "—" : percent(quote.change / 100)],
+    ["5 dk hacim", money(quote?.volume)],
+    ["Likidite", money(quote?.liquidity)],
+    ["Fiyat kontrolü", quote?.data_status ?? "—"],
+  ];
+  byId("instrument-quote").replaceChildren(...values.map(([key, value]) => {
+    const stat = document.createElement("div");
+    stat.append(researchNode("dt", key), researchNode("dd", value));
+    return stat;
+  }));
+}
+
 function renderInstrument(engine, data) {
   const assets = instruments(data);
   if (!assets.has(selected[engine])) selected[engine] = assets.keys().next().value;
@@ -117,10 +209,14 @@ function renderInstrument(engine, data) {
   const key = engine + "/" + selected[engine];
   if (displayedInstrument !== key) {
     displayedInstrument = key;
-    byId("fill-detail").textContent = "İşlem etiketini seçerek gerçekleşme fiyatını inceleyebilirsin.";
+    byId("fill-detail").textContent = fillHint;
   }
+  byId("chart-currency").textContent = labels[engine].currency;
+  renderMarketStrip();
+  renderQuote(engine, data, assets);
+  renderWatchlist(engine, data);
   const entry = resources.get(key);
-  drawPriceChart(entry?.data, +byId("chart-period").value, number, labels[engine].currency);
+  drawPriceChart(entry?.data, chartPeriod, number, labels[engine].currency);
   if (entry?.error) byId("price-empty").textContent = "Grafik kaynağına ulaşılamadı.";
   if (selected[engine]) loadPrice(engine, selected[engine], key);
 }
@@ -142,7 +238,6 @@ async function loadPrice(engine, asset, key) {
 
 function selectInstrument(engine, asset, scroll) {
   selected[engine] = asset;
-  byId("fill-detail").textContent = "İşlem etiketini seçerek gerçekleşme fiyatını inceleyebilirsin.";
   renderInstrument(engine, dataset[engine]);
   if (scroll) {
     byId("instrument-card").scrollIntoView({ block: "start", behavior: "instant" });
@@ -324,8 +419,12 @@ function render() {
   const engine = activePage();
   const { title, market, currency } = labels[engine];
   byId("title").textContent = title;
-  byId("top-engine").textContent = title;
   byId("market").textContent = market;
+  if (displayedPage !== engine) {
+    displayedPage = engine;
+    byId("watch-search").value = "";
+    setWatchOpen(false);
+  }
   for (const link of document.querySelectorAll("[data-page]")) {
     if (link.dataset.page === engine) link.setAttribute("aria-current", "page");
     else link.removeAttribute("aria-current");
@@ -333,7 +432,11 @@ function render() {
   const marketView = marketPage(engine);
   byId("trading-area").hidden = !marketView;
   byId("research-area").hidden = marketView;
+  byId("workspace").dataset.market = marketView ? engine : "research";
+  byId("watch-toggle").hidden = !marketView;
   if (!marketView) {
+    if (dataset) renderMarketStrip();
+    byId("market-symbol").hidden = true;
     renderResearch(engine);
     loadResearch(engine);
     return;
@@ -351,6 +454,7 @@ function render() {
   const stream = data.discovery ? " / PumpPortal · " + data.discovery.status : "";
   byId("updated").textContent = (data.market.updated ? "Son tarama · " + updated : updated) + stream;
   const money = (value) => value == null ? "—" : number(value) + " " + currency;
+  byId("account-currency").textContent = currency;
   byId("equity").textContent = money(data.equity);
   byId("cash").textContent = money(data.account.cash);
   byId("pnl").textContent = money(data.account.realized);
@@ -396,7 +500,23 @@ for (const button of document.querySelectorAll("[data-table]")) {
 }
 window.addEventListener("hashchange", render);
 byId("instrument-select").addEventListener("change", (event) => selectInstrument(activePage(), event.target.value, false));
-byId("chart-period").addEventListener("change", () => dataset && renderInstrument(activePage(), dataset[activePage()]));
+byId("watch-toggle").addEventListener("click", () => {
+  setWatchOpen(byId("watch-toggle").getAttribute("aria-expanded") !== "true");
+});
+byId("watch-search").addEventListener("input", () => {
+  const engine = activePage();
+  if (dataset && marketPage(engine)) renderWatchlist(engine, dataset[engine]);
+});
+for (const button of document.querySelectorAll("[data-period]")) {
+  button.addEventListener("click", () => {
+    chartPeriod = Number(button.dataset.period);
+    for (const period of document.querySelectorAll("[data-period]")) {
+      period.setAttribute("aria-pressed", String(period === button));
+    }
+    const engine = activePage();
+    if (dataset && marketPage(engine)) renderInstrument(engine, dataset[engine]);
+  });
+}
 window.addEventListener("resize", () => {
   const engine = activePage();
   if (!dataset || !marketPage(engine)) return;

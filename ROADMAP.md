@@ -53,6 +53,7 @@
 ## Aşama 6 — ALODBEBTC Terminal V5
 
 - [x] Türkçe ve mobil uyumlu BEALOD ve ETRE görünümleri, fiyat grafiği, paper LONG/SHORT işaretleri, haber akışı ve model durum görünümü.
+- [x] Paylaşılan Cyberbot Next arşivinden ETRE ve BEALOD için terminal düzeni, ortak piyasa şeridi ve mobil izleme listesi uyarlaması.
 - [ ] Terminal menülerinin tamamı: Ana Sayfa, Binance Futures, BEALOD Solana, Piyasa Tarayıcı, Paper Portföy, İşlem Geçmişi, AI Modelleri, Merkezi Akademi, Backtest, Risk Merkezi, Haberler, Sistem Sağlığı, Ayarlar.
 - [ ] Mobil PWA, Windows Server 2022, bağımsız servis ve güvenli Tailscale kabulü. Terminalin tüm verisi kaynak veya veritabanı durumuna bağlanır.
 

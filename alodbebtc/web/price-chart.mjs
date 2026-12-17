@@ -50,6 +50,7 @@ export function drawPriceChart(data, period, format, currency) {
   const x = (stamp) => left + (stamp - from) / (to - from) * (right - left);
   const y = (value) => bottom - (Number(value) - low) / (high - low) * (bottom - top);
 
+  const axisDigits = Math.min(12, Math.max(2, 1 - Math.floor(Math.log10((high - low) / 4))));
   ctx.font = "11px system-ui";
   ctx.fillStyle = "#a8bad0";
   ctx.strokeStyle = "#25394d";
@@ -60,15 +61,16 @@ export function drawPriceChart(data, period, format, currency) {
     ctx.moveTo(left, level);
     ctx.lineTo(right, level);
     ctx.stroke();
-    ctx.fillText(format(value, 10), right + 8, level + 4, width - right - 10);
+    ctx.fillText(format(value, axisDigits), right + 8, level + 4, width - right - 10);
   }
   ctx.fillText(chartTime(from), left, height - 9);
   ctx.textAlign = "right";
   ctx.fillText(chartTime(to), right, height - 9);
   ctx.textAlign = "left";
 
-  ctx.strokeStyle = "#71b9fb";
-  ctx.fillStyle = "#71b9fb";
+  const accent = getComputedStyle(canvas).getPropertyValue("--terminal-accent").trim();
+  ctx.strokeStyle = accent;
+  ctx.fillStyle = accent;
   ctx.lineWidth = 1.75;
   ctx.beginPath();
   for (const [index, point] of points.entries()) {
