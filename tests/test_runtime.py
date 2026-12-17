@@ -105,6 +105,8 @@ class RuntimeTests(unittest.TestCase):
                          ("migrate", "pump-amm", creator, curve))
         with closing(reopened.connect()) as db:
             self.assertEqual(db.execute("SELECT COUNT(*) FROM pump_events").fetchone()[0], 2)
+        self.assertEqual(row["creator_history"]["observed_launches"], 1)
+        self.assertEqual(row["creator_history"]["observed_graduations"], 1)
         self.assertFalse(reopened.positions("bealod"))
 
     def test_counterfactual_only_uses_same_pool_and_timely_verified_price(self):
@@ -182,9 +184,15 @@ class FeaturesTests(unittest.TestCase):
         self.assertEqual(decision.phase, "Açılış")
         self.assertFalse(decision.eligible)
         context = PoolContext(now - 2700, D(30000), D(8), 25)
-        self.assertTrue(evaluate(quote, context, limits, now).eligible)
+        scored = evaluate(quote, context, limits, now)
+        self.assertTrue(scored.eligible)
+        self.assertEqual(scored.score, sum(scored.components.values()))
+        self.assertIn("Puan", scored.rule)
         slow = PoolContext(now - 2700, D(60000), D(8), 25)
-        self.assertEqual(evaluate(quote, slow, limits, now).reason, "Hacim ivmesi yetersiz")
+        rejected = evaluate(quote, slow, limits, now)
+        self.assertEqual(rejected.reason, "Hacim ivmesi yetersiz")
+        self.assertFalse(rejected.eligible)
+        self.assertLess(rejected.score, scored.score)
 
     def test_rss_picks_real_source_domain_and_drops_invalid_records(self):
         now = int(time())

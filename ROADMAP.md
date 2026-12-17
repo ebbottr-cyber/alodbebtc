@@ -17,10 +17,11 @@
 - [x] Momentumu, hacim ivmesini, alım baskısını ve havuz yaşam evresini birleştiren açıklanabilir strateji, karar arşivi ve panel görünümü.
 - [x] PumpPortal WebSocket ile token keşfi, ilk bonding curve adresi ve graduation olayı arşivi.
 - [ ] Bonding curve doluluk ilerlemesinin veri temelli takibi.
-- [ ] Creator intelligence, smart money ve whale takibi, bundle/sniper/rug örüntüleri.
+- [x] Creator adresinin gözlemlenen token oluşturma ve graduation geçmişi.
+- [ ] Doğrulanmış creator değerlendirmesi, smart money ve whale takibi, bundle/sniper/rug örüntüleri.
 - [ ] Holder sahipliği ve pozisyon büyüklüğünde satış gerçekleşebilirliği. Mevcut kontrol token hesabı yoğunlaşmasına ve yakın satış işlemine dayanır.
 - [x] Reddedilen adaylar için doğrulanmış aynı-havuz fiyatlarıyla 15 ve 60 dakikalık karşı olgu takibi.
-- [ ] Signal fusion puanlama.
+- [x] Risk kapılarını koruyan açıklanabilir signal fusion puanı. Momentum, hacim ivmesi, alım baskısı ve likidite bileşenleri karar arşivinde tutulur.
 - [ ] Pump.fun ve PumpSwap geçişinde pozisyon kimliği sürekliliği ve iki aşamada fiyat doğrulaması.
 
 ## Aşama 3 — ETRE Binance USDⓈ-M

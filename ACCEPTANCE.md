@@ -19,6 +19,7 @@
 | Kontrol | Sonuç | Kanıt |
 | --- | --- | --- |
 | PumpPortal keşfi ve graduation kaydı | PASS | Genel WebSocket iki aboneliği onayladı. Canlı oluşturma ve migration olayları gözlendi. Arşiv testi aynı imzanın yeniden gelmesini ve sırası değişen olaylarda mint kimliğinin korunmasını sınadı. |
+| Açıklanabilir puan ve creator gözlem arşivi | PASS | Testte puan bileşenlerinin toplamı ve hacim eşiğinin puandan bağımsız çalışması denetlendi. Yeniden gelen olaylar kurucu sayımını artırmadı. |
 | Karşı olgu gözlemi | PASS | Testte 15 ve 60 dakikalık hedefler yazıldı. Farklı havuz fiyatı sonucu kapatmadı. Uygun zaman penceresindeki aynı havuz fiyatı gözlemi güncelledi ve emir oluşmadı. |
 | Canlı karşı olgu sonuçlarının örneklem yeterliliği | NOT_RUN | Gözlem arşivi birikiyor. Bu kabul, strateji performansı veya model doğrulaması içermez. |
 

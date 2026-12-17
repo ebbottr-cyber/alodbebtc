@@ -234,9 +234,9 @@ function tableData(engine, data) {
   if (table === "decisions" && engine === "bealod") {
     const decisions = data.decisions ?? [];
     return {
-      headers: ["Zaman", "Varlık", "Havuz evresi", "Strateji gerekçesi", "Giriş riski"],
+      headers: ["Zaman", "Varlık", "Havuz evresi", "Strateji puanı", "Strateji gerekçesi", "Giriş riski"],
       rows: decisions.map((r) => [timestamp(r.decision_at), r.symbol, r.strategy?.phase ?? "—",
-        r.strategy?.reason ?? r.data_status ?? "—", r.risk_status ?? "—"]),
+        number(r.strategy?.score, 1), r.strategy?.reason ?? r.data_status ?? "—", r.risk_status ?? "—"]),
       assets: decisions.map((r) => r.asset), assetColumn: 1,
       empty: "Henüz strateji kararı kaydedilmedi.",
     };
@@ -264,14 +264,17 @@ function tableData(engine, data) {
   };
   return {
     headers: ["Varlık", "Doğrulanmış USD", "Fiyat kontrolü", "Giriş riski", "İşlem zamanı",
-      "Keşif", "Havuz evresi", "Strateji gerekçesi", "DEX gözlemi (USD)", "5 dk değişim", "5 dk hacim", "Likidite", "Sinyal", "Mint"],
+      "Keşif", "Havuz evresi", "Strateji puanı", "Strateji gerekçesi", "DEX gözlemi (USD)", "5 dk değişim", "5 dk hacim", "Likidite", "Sinyal", "Mint", "Kurucu arşivi"],
     rows: data.market.watch.map((r) => [r.symbol, number(r.price, 12), r.data_status ?? "—",
       r.risk_status ?? "—", timestamp(r.source_at),
       r.discovery?.kind === "migrate" ? "Graduation" : r.discovery?.kind === "create" ? "Pump.fun keşfi" : "—",
-      r.strategy?.phase ?? "—", r.strategy?.reason ?? "—",
+      r.strategy?.phase ?? "—", number(r.strategy?.score, 1), r.strategy?.reason ?? "—",
       number(r.dex_price, 12),
       r.change == null ? "—" : percent(r.change / 100), number(r.volume),
-      number(r.liquidity), direction(r.signal), r.asset]),
+      number(r.liquidity), direction(r.signal), r.asset,
+      r.discovery?.creator_history
+        ? `${r.discovery.creator.slice(0, 8)}… · ${r.discovery.creator_history.observed_launches} token · ${r.discovery.creator_history.observed_graduations} geçiş`
+        : "—"]),
     assets: data.market.watch.map((r) => r.asset), assetColumn: 0,
     empty: "Solana’da kullanılabilir aday bulunamadı.",
   };

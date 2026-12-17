@@ -64,7 +64,8 @@ class Candidate:
     def watch(self, decision):
         q = self.quote
         strategy = {**asdict(decision), **asdict(self.context), "version": VERSION,
-                    "change_5m": q.change, "volume_5m": q.volume, "buy_ratio": q.buy_ratio}
+                    "change_5m": q.change, "volume_5m": q.volume, "buy_ratio": q.buy_ratio,
+                    "score": decision.score}
         return {
             "asset": q.asset, "symbol": q.symbol, "observed": q.observed, "dex_price": q.mid,
             "price": None, "source_at": None, "liquidity": q.liquidity, "volume": q.volume,
@@ -160,7 +161,7 @@ class BEALOD:
         ]
         ranked.sort(key=lambda pair: (
             pair[0].quote.asset not in positions, pair[0].quote.asset not in research, not pair[1].eligible,
-            -(pair[1].volume_multiple or D(0)) if pair[1].eligible else D(0),
+            -(pair[1].score or D(0)) if pair[1].eligible else D(0),
             -pair[0].quote.liquidity,
         ))
         queued = ranked[:10]

@@ -21,10 +21,20 @@ class Decision:
     eligible: bool = False
     volume_multiple: Decimal | None = None
     pool_age_minutes: int | None = None
+    components: dict[str, Decimal] | None = None
+
+    @property
+    def score(self):
+        return sum(self.components.values(), D(0)) if self.components else None
 
     @property
     def rule(self):
-        return f"{VERSION} · {self.phase} · {self.reason}"
+        score = f" · Puan {self.score:.1f}/100" if self.score is not None else ""
+        return f"{VERSION} · {self.phase} · {self.reason}{score}"
+
+
+def points(ratio, weight):
+    return (max(D(0), min(D(1), ratio)) * weight).quantize(D("0.1"))
 
 
 def evaluate(quote, context, limits, now=None):
@@ -59,5 +69,11 @@ def evaluate(quote, context, limits, now=None):
          "Alım baskısı yetersiz"),
     )
     reason = next((reason for passed, reason in checks if not passed), None)
+    components = {
+        "momentum": points(quote.change / D(limits["maximum_change_5m"]), 25),
+        "volume": points(volume_multiple / 3, 30),
+        "buy_pressure": points((quote.buy_ratio - D("0.5")) * 2, 25),
+        "liquidity": points(quote.liquidity / (3 * D(limits["minimum_liquidity"])), 20),
+    }
     return Decision(phase, reason or "Momentum, hacim ve alım baskısı uygun",
-                    reason is None, volume_multiple, age)
+                    reason is None, volume_multiple, age, components)

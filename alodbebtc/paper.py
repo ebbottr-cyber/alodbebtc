@@ -107,6 +107,7 @@ class Paper:
             db.executemany("INSERT OR IGNORE INTO accounts(engine, seed, cash) VALUES (?, ?, ?)",
                            [(engine, str(risk.capital), str(risk.capital)) for engine, risk in risks.items()])
             db.execute("CREATE INDEX IF NOT EXISTS fills_engine_asset ON fills(engine, asset, id)")
+            db.execute("CREATE INDEX IF NOT EXISTS pump_events_creator ON pump_events(creator, kind, mint)")
             for account in db.execute("SELECT * FROM accounts").fetchall():
                 engine = account["engine"]
                 if db.execute("SELECT 1 FROM ledger_baselines WHERE engine=?", (engine,)).fetchone():
@@ -150,6 +151,21 @@ class Paper:
                 if row["kind"] == "create":
                     item["creator"] = item["creator"] or row["creator"]
                     item["curve"] = item["curve"] or row["curve"]
+            creators = sorted({item["creator"] for item in result.values() if item["creator"]})
+            if creators:
+                placeholders = ",".join("?" for _ in creators)
+                history = {row["creator"]: dict(row) for row in db.execute(f"""
+                    SELECT c.creator,
+                           COUNT(DISTINCT c.mint) AS observed_launches,
+                           COUNT(DISTINCT m.mint) AS observed_graduations
+                    FROM pump_events c
+                    LEFT JOIN pump_events m ON m.mint=c.mint AND m.kind='migrate'
+                    WHERE c.kind='create' AND c.creator IN ({placeholders})
+                    GROUP BY c.creator
+                    """, creators)}
+                for item in result.values():
+                    if item["creator"] in history:
+                        item["creator_history"] = history[item["creator"]]
             return result
 
     def counterfactual_targets(self):
