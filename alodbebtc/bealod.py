@@ -12,6 +12,7 @@ from urllib.parse import urlsplit
 
 from .bealod_strategy import VERSION, Decision, PoolContext, evaluate
 from .bealod_adaptive import candidates as adaptive_candidates
+from .bealod_adaptive import evaluate_adaptive
 from .config import MINT
 from .markets import D, Quote, Signal, amount, public_data, retry_delay
 from .pump_curve import CurveReader
@@ -230,7 +231,7 @@ class BEALOD:
         ranked = [
             (item, Decision("Açık pozisyon", "Çıkış kotasyonu izleniyor")
              if item.quote.asset in positions else Decision("Karşı olgu", "Yalnızca gözlem")
-             if item.quote.asset in research else evaluate(item.quote, item.context, self.settings.bealod, observed))
+             if item.quote.asset in research else self._entry_decision(item, observed))
             for item in pools.values()
         ]
         # Shadow only: never alter ranking, signals or execution authorization.
@@ -284,6 +285,11 @@ class BEALOD:
                 if event["kind"] == "migrate" and mint in positions and mint not in pools:
                     row["risk_status"] = "Geçiş bildirildi · giriş havuzunda fiyat bekleniyor"
         return quotes, signals, list(watch.values())
+
+    def _entry_decision(self, item, observed):
+        # Explicit opt-in; existing verification and paper ledger remain authoritative.
+        evaluator = evaluate_adaptive if os.environ.get("ALODBEBTC_BEALOD_V3_PAPER") == "1" else evaluate
+        return evaluator(item.quote, item.context, self.settings.bealod, observed)
 
     @staticmethod
     def _candidate(row, observed):
