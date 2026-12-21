@@ -26,6 +26,10 @@ Envanter görev adını ve çalışma dizinini, 3000 portunu ve Python, Node, Fr
 
 `update.ps1 -Apply` aynı yolu çalıştırır. Betik portu, görev hesabını ve görev parametrelerini muhafaza eder. Mevcut SQLite defterini online backup API ile yedekler ve yedeğin bütünlüğünü denetler. Görev XML’iyle panel yapılandırmasını aynı yedek dizinine kaydeder. Yeni dosyaları ayrı release’e koyup offline psutil tekerleğini kurar. Kaynak doğrulaması geçerse yalnızca panel görevini yeni çalışma dizininde başlatır. Sağlık, mutabakat veya piyasa kanıtı başarısız olduğunda önceki çalışma dizinine döner. Harici motorları ve Akademi’yi yönetmez. Eski ETRE ve BEALOD defteri V7 monitör modunda salt okunurdur. Aynı başarılı güncellemeyi tekrar çalıştırmak mevcut release’i doğrular. Rollback için `.\deploy\v7\rollback.ps1` kullanılır. Rollback önce mevcut defterin tutarlı yedeğini alır ve önceki kaynak sürümüne döner. Yeni işlemleri eski yedekle değiştirmez.
 
+## Çevrimiçi başlatıcı
+
+`deploy/v7/online.ps1` yönetici PowerShell oturumunda aday ve temel commit arşivlerini GitHub'dan indirir. Arşivler SHA-256 ile doğrulanır ve geçici dizin temizlenir. `-Action Verify` varsayılan salt okunur ön kontroldür. `-Action Inventory` Windows görev ve süreç envanterini çıkarır. Üretim kaynakları doğrulandıktan sonra `-Action Apply` mevcut yedekleme ve doğrulama akışını çağırır. `-Action Rollback` önceki sürüm için mevcut geri dönüş betiğini kullanır. Varsayılan Windows Python yolu `C:\Python312\python.exe` değeridir.
+
 ## Kaynak eşlemesi
 
 `v7-sources.example.toml` bir şablondur. Üretici süreçler ve gerçek dosya yolları belirlendikten sonra ilgili alanlar `state\v7-sources.toml` içinde tanımlanır. Her piyasa, kendi motorundan atomik olarak yayımlanan iki JSON kullanır. Yayımlayıcıların kaynaklarının bu pakete ayrıca bağlanması gerekir. Model ve emir motoru arasında V7 panelinden yazma yolu bulunmaz.
