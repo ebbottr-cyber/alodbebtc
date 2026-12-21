@@ -17,7 +17,8 @@ from urllib.parse import urlsplit
 MARKETS = ("freqai", "kaiser", "bist", "nasdaq")
 SIGNALS = {"LONG", "SHORT", "WAIT", "INVALID"}
 ACTIVE = {"RUNNING", "TRAINING", "DOWNLOADING"}
-STATES = ACTIVE | {"STOPPED", "ERROR"}
+STATES = ACTIVE | {"STOPPED", "ERROR", "WAITING", "RAM HOLD"}
+HEARTBEAT_MAX_AGE = 90
 LIMITS = dict(zip(MARKETS, (20, 30, 10, 10)))
 METRICS = (
     "equity", "cash", "realized", "unrealized", "daily_pnl", "weekly_pnl", "monthly_pnl",
@@ -357,7 +358,7 @@ class MarketSource:
                 result["status"] = "STOPPED" if self.market == "freqai" else "OFFLINE"
             elif running is None:
                 result.update(status="UNKNOWN", reason="PROCESS_UNVERIFIED")
-            elif beat_age is None or beat_age > 90:
+            elif beat_age is None or beat_age > HEARTBEAT_MAX_AGE:
                 result.update(status="STALE", reason="HEARTBEAT_OLD")
             elif state in STATES:
                 result["status"] = "STALE" if state == "STOPPED" and self.market != "freqai" else state
@@ -446,6 +447,13 @@ class MarketSource:
                 self.lock.release()
         result = dict(self.current or {"status": "UNKNOWN", "data_status": "UNAVAILABLE"})
         result["age_seconds"] = age(now, result.get("data_at"))
+        heartbeat_age = age(now, result.get("heartbeat_at"))
+        if result["status"] in ACTIVE | {"WAITING", "RAM HOLD"} and (
+            heartbeat_age is None or heartbeat_age > HEARTBEAT_MAX_AGE
+        ):
+            result.update(status="STALE", reason="HEARTBEAT_OLD",
+                          data_status="STALE" if result.get("data_at") else "UNAVAILABLE",
+                          limit_verified=False)
         if result["data_status"] == "FRESH" and (result["age_seconds"] is None or result["age_seconds"] > 120):
             result.update(data_status="STALE", limit_verified=False)
         signal_age = 900 if self.market in {"freqai", "kaiser"} else 86_400

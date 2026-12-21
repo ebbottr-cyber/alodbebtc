@@ -32,3 +32,7 @@ Binance Data Vision USDⓈ-M BTCUSDT 15 dakikalık Ocak 2025 genel arşivi. 2.95
 Her iki kaydedilmiş model de 1 Şubat 2025 saat 05.15 UTC BTCUSDT gözlemiyle yeniden yüklendi ve WAIT yayımladı. Tahmin edilen 15 dakikalık hareketler sırasıyla %0,0036 ve %0,0231 idi. İkisi de %0,10 maliyet eşiğinin altında kaldı. Tarihsel replay çıktısı etkin panel sinyali olarak kabul edilmez. [Şubat arşivi](https://data.binance.vision/data/futures/um/monthly/klines/BTCUSDT/15m/BTCUSDT-15m-2025-02.zip)
 
 İlk Windows CI koşusunda iki fixture SQLite bağlantısı açık kaldığı için geçici dizin temizliği hata verdi. Job Object düşük limit testi aynı koşuda geçti. Fixture bağlantıları deterministik olarak kapatılacak şekilde düzeltildi. [Windows CI geçmişi](https://github.com/ebbottr-cyber/alodbebtc/actions/workflows/v7-validation.yml?query=branch%3Acodex%2Fv7-unified-ai)
+
+## Heartbeat ve envanter güncellemesi
+
+Python 3.12 ile `python -m unittest discover -s tests -q` çalıştı. 63 test geçti. Chromium ve Windows Job Object kontrolleri bu koşuda atlandı. Yeni testler, önbellekteki heartbeat 90 saniyeyi geçtiğinde sinyallerin hemen kaldırıldığını ve WAITING ile RAM HOLD durumlarında sinyal yayımlanmadığını doğruladı. Salt okunur `-InventoryOnly` akışının Windows VPS çalıştırması bekliyor.

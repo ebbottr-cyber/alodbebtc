@@ -7,7 +7,8 @@ param(
     [string]$BistRoot = 'C:\ProgramData\ALODBEBTC-BIST',
     [string]$NasdaqRoot = 'C:\ProgramData\ALODBEBTC-NASDAQ',
     [string]$AcademyRoot = 'C:\ProgramData\ALODBEBTC-AI',
-    [string]$OutputDirectory = $env:USERPROFILE
+    [string]$OutputDirectory = $env:USERPROFILE,
+    [switch]$InventoryOnly
 )
 
 $ErrorActionPreference = 'Stop'
@@ -120,6 +121,17 @@ $roots = [ordered]@{
     bist = $BistRoot
     nasdaq = $NasdaqRoot
     academy = $AcademyRoot
+}
+if ($InventoryOnly) {
+    [ordered]@{
+        generated_utc = [datetime]::UtcNow.ToString('o')
+        active_release = $active.FullName
+        scheduled_tasks = $tasks
+        source_roots = $roots
+        port_3000 = @(Get-NetTCPConnection -LocalPort 3000 -State Listen -ErrorAction SilentlyContinue |
+            Select-Object LocalAddress, LocalPort, OwningProcess)
+    } | ConvertTo-Json -Depth 7
+    return
 }
 $output = Get-PathDirectory $OutputDirectory
 if (-not $output -or -not (Test-LocalDirectory $output)) { throw 'The output directory is unavailable or redirected.' }

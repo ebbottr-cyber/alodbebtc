@@ -32,13 +32,20 @@ Envanter görev adını ve çalışma dizinini, 3000 portunu ve Python, Node, Fr
 
 ## Etkin VPS kaynaklarını toplama
 
+GitHub’dan sabit commit ile alınan çalışma kopyasının kökünde aşağıdaki komut, görevleri, kaynak köklerini ve 3000 portunun süreç kimliğini JSON olarak ekrana yazar. Görev argümanlarının değerleri, veri dosyaları ve kaynak içerikleri çıktıya dahil edilmez.
+
+```powershell
+.\deploy\v7\collect-source.ps1 -InventoryOnly
+```
+
+
 Ön kontrol `Release differs from verified base` döndürürse etkin VPS kaynakları GitHub tabanından farklıdır. `deploy/v7/collect-source.ps1` etkin panel sürümünü Scheduled Task üzerinden bulur. Kaynak kodu ve sınırlı görev envanterini Windows kullanıcı dizininde bir ZIP'e yazar. Görev parametresi değerleri, veritabanları, canlı ayar dosyaları, model dosyaları ve loglar arşiv dışında kalır. Yaygın kimlik bilgisi kalıpları bulunan kaynaklar `inventory.json` içindeki `held_files` alanına yazılır. Arşivi paylaşmadan önce kaynaklarda gömülü anahtar veya parola bulunmadığını inceleyin.
 
 ## Kaynak eşlemesi
 
 `v7-sources.example.toml` bir şablondur. Üretici süreçler ve gerçek dosya yolları belirlendikten sonra ilgili alanlar `state\v7-sources.toml` içinde tanımlanır. Her piyasa, kendi motorundan atomik olarak yayımlanan iki JSON kullanır. Yayımlayıcıların kaynaklarının bu pakete ayrıca bağlanması gerekir. Model ve emir motoru arasında V7 panelinden yazma yolu bulunmaz.
 
-- Heartbeat alanları `market`, `mode: "paper"`, `live_orders: false`, UTC Unix saniye cinsinden `observed_at`, `state` ve `process: {pid, created_at, executable}` değerleridir. İzinli durumlar RUNNING, TRAINING, DOWNLOADING, STOPPED ve ERROR. Eğitimin başlangıç Unix zamanını `training_cycle_started`, süren pariteyi `active_pair` alanı taşır. En fazla 90 saniyelik heartbeat güncel sayılır. Akademi başlama denetimi daha sıkı 30 saniyelik eşiği kullanır.
+- Heartbeat alanları `market`, `mode: "paper"`, `live_orders: false`, UTC Unix saniye cinsinden `observed_at`, `state` ve `process: {pid, created_at, executable}` değerleridir. İzinli durumlar RUNNING, TRAINING, DOWNLOADING, WAITING, RAM HOLD, STOPPED ve ERROR. WAITING ve RAM HOLD sırasında işlem sinyalleri panelde güncel gösterilmez. Eğitimin başlangıç Unix zamanını `training_cycle_started`, süren pariteyi `active_pair` alanı taşır. En fazla 90 saniyelik heartbeat güncel sayılır. Akademi başlama denetimi daha sıkı 30 saniyelik eşiği kullanır.
 - Portföy alanları `market`, `mode`, `live_orders`, `observed_at`, `currency`, motorun risk katmanından gelen etkin `max_positions`, `account`, `history`, `signals`, `positions`, `trades` ve `ai`. Alan adları ve sınırlar `alodbebtc/v7.py` içinde tanımlıdır. `win_rate` 0–1 oranıdır. Özkaynak noktaları `{bucket, value}`, sinyaller `{asset, signal, observed_at, expires_at, score}` biçimindedir. Her K/Z alanı, hesap para biriminde kaynak defterinden gelir. Gerçekleşmiş ve gerçekleşmemiş K/Z ayrı sağlanır. Karşılaştırmayı mümkün kılmak için gün, hafta ve ay K/Z tanımları, komisyonlar ve hesap saat dilimi üretici tarafından açıkça sabitlenmelidir.
 - KAISER’in mevcut yerel API’si bu sözleşmeyi sunuyorsa `snapshot` yerine `snapshot_url` tanımlanabilir. İstemci döngü adreslerine HTTP GET yapar ve yönlendirme izlemez. Son başarılı portföy anlık görüntüsü süreç içindeki küçük önbellekte kalır.
 - FREQAI, çözümlenmiş paper ayarlarını, resmi `pair_dictionary.json` öğelerini, bunlarla eşleşen LightGBM artifact ve metadata dosyalarını, log dosyasını ve salt okunur paper SQLite defterini ayrı ayrı inceler. Model dosyalarını açıp deserialize etmez. Yapılandırılmış heartbeat yoksa resmi Freqtrade log biçimini kullanabilmek için `heartbeat` alanını çıkarıp `log_utc_offset_minutes` alanını eklemek gerekir. Bu yolda panel, heartbeat PID’si, süreç başlangıç tarihi, komut satırındaki tek config ve eğitim logunu eşleştirir. Config yolu mutlak olmalı ve gizli değer içermeyen çözümlenmiş dry-run ayarlarına işaret etmelidir. Sonradan devreye giren runtime override’lar ayrıca kaynakta denetlenmelidir. Aktif eğitim döngüsü yüzdesi, geçerli döngü başlangıç zamanı ile artifact kanıtı birlikte varsa gösterilir.

@@ -69,6 +69,33 @@ class MarketTests(unittest.TestCase):
         self.running = False
         self.assertEqual(market.snapshot()["status"], "OFFLINE")
 
+    def test_cached_heartbeat_expires_before_next_source_read(self):
+        source = self.source("kaiser")
+        self.now += 89
+        report = json.loads(source["snapshot"].read_text())
+        report["observed_at"] = self.now
+        report["signals"][0].update(observed_at=self.now, expires_at=self.now + 60)
+        source["snapshot"].write_text(json.dumps(report))
+        market = self.read("kaiser", source)
+        self.assertEqual(len(market.snapshot()["signals"]), 1)
+        self.now += 2
+        result = market.snapshot()
+        self.assertEqual(result["status"], "STALE")
+        self.assertEqual(result["age_seconds"], 2)
+        self.assertFalse(result["limit_verified"])
+        self.assertEqual(result["signals"], [])
+
+    def test_explicit_waiting_and_ram_hold_suppress_signals(self):
+        source = self.source("freqai")
+        heartbeat = json.loads(source["heartbeat"].read_text())
+        for state in ("WAITING", "RAM HOLD"):
+            with self.subTest(state=state):
+                source["heartbeat"].write_text(json.dumps({**heartbeat, "state": state}))
+                result = self.read("freqai", source).snapshot()
+                self.assertEqual(result["status"], state)
+                self.assertEqual(result["data_status"], "STALE")
+                self.assertEqual(result["signals"], [])
+
     def test_kaiser_local_api_timeout_and_recovery(self):
         source = self.source("kaiser")
         raw = json.loads(source.pop("snapshot").read_text())
