@@ -9,7 +9,7 @@
 | Bakiye ve açık pozisyonların korunması | Salt okunur modu, açık pozisyonu ve bakiyeyi koruyan SQLite yedeği geçti | Bekliyor |
 | Portföy çift sayımı | Dört etkin anahtar ve ayrı eski hesap uç noktası kapsamı geçti | Üretim hesap kimlikleri bekliyor |
 | SQLite bütünlüğü | Fixture üzerinde online backup ve integrity_check geçti | Tüm üretim SQLite dosyaları bekliyor |
-| RAM koruması | Guard birim testlerinde taze STOPPED ve bayat heartbeat ayrımı geçti. Linux gölge eğitim çalıştı | FREQAI 6 GiB ve Windows Job Object sınırı bekliyor |
+| RAM koruması | Guard birim testlerinde taze STOPPED ve bayat heartbeat ayrımı geçti. Linux gölge eğitim çalıştı | FREQAI 6 GiB ve VPS’te Windows Job Object sınırı doğrulaması bekliyor |
 | Mobil PWA | Dört kart, KAISER menüsü, Android görünümü, manifest, ikonlar ve etkin service worker Chromium ile geçti | VPS URL’si ve fiziksel mobil kurulum bekliyor |
 | Gerçek emir engelleme | Panel HTTP POST’a 405 verdi, canlı mod başlangıçta reddedildi ve canlı etiketli snapshot önbellekten atıldı | Dört harici motorun emir yolları bekliyor |
 | Güncelleme ve geri dönüş | PowerShell parser geçti. Temel sürüm fingerprint’i yerel yama fikstürünü reddetti. Yedek ve veri koruma yerelde geçti | Scheduled Task geçişi ve rollback uygulanmadı |
@@ -30,3 +30,5 @@ Binance Data Vision USDⓈ-M BTCUSDT 15 dakikalık Ocak 2025 genel arşivi. 2.95
 İki aday da HOLD. Bu deney ayrı bir Cloud araştırma dizininde, gerçek Freqtrade süreci yerine durmuş süreç fikstürüyle çalıştırıldı. Komutun girdi oluşturucusu `scripts/v7_binance_sample.py`. [Makine okunur deney sonucu](binance-futures-shadow.json) · [Genel veri arşivi](https://data.binance.vision/data/futures/um/monthly/klines/BTCUSDT/15m/BTCUSDT-15m-2025-01.zip)
 
 Her iki kaydedilmiş model de 1 Şubat 2025 saat 05.15 UTC BTCUSDT gözlemiyle yeniden yüklendi ve WAIT yayımladı. Tahmin edilen 15 dakikalık hareketler sırasıyla %0,0036 ve %0,0231 idi. İkisi de %0,10 maliyet eşiğinin altında kaldı. Tarihsel replay çıktısı etkin panel sinyali olarak kabul edilmez. [Şubat arşivi](https://data.binance.vision/data/futures/um/monthly/klines/BTCUSDT/15m/BTCUSDT-15m-2025-02.zip)
+
+İlk Windows CI koşusunda iki fixture SQLite bağlantısı açık kaldığı için geçici dizin temizliği hata verdi. Job Object düşük limit testi aynı koşuda geçti. Fixture bağlantıları deterministik olarak kapatılacak şekilde düzeltildi. [Windows CI geçmişi](https://github.com/ebbottr-cyber/alodbebtc/actions/workflows/v7-validation.yml?query=branch%3Acodex%2Fv7-unified-ai)

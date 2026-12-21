@@ -432,7 +432,7 @@ class MarketSource:
         now = self.clock()
         if self.lock.acquire(blocking=False):
             try:
-                if self.checked is None or now - self.checked >= 10:
+                if self.checked is None or not 0 <= now - self.checked < 10:
                     try:
                         self.current = self._read(now)
                     except ModeError:
@@ -446,6 +446,8 @@ class MarketSource:
                 self.lock.release()
         result = dict(self.current or {"status": "UNKNOWN", "data_status": "UNAVAILABLE"})
         result["age_seconds"] = age(now, result.get("data_at"))
+        if result["data_status"] == "FRESH" and (result["age_seconds"] is None or result["age_seconds"] > 120):
+            result.update(data_status="STALE", limit_verified=False)
         signal_age = 900 if self.market in {"freqai", "kaiser"} else 86_400
         for name in ("signals", "shadow_signals"):
             result[name] = ([row for row in result.get(name, []) if row["expires_at"] > now

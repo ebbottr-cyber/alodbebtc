@@ -5,6 +5,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from contextlib import closing
 from pathlib import Path
 from unittest.mock import patch
 
@@ -157,7 +158,7 @@ class MarketTests(unittest.TestCase):
 
     def test_freqai_db_reads_existing_open_and_closed_trades(self):
         path = self.root / "trades.sqlite3"
-        with sqlite3.connect(path) as db:
+        with closing(sqlite3.connect(path)) as db, db:
             db.execute("""CREATE TABLE trades (id INTEGER PRIMARY KEY, pair, is_short, open_rate,
                         stake_amount, open_date, is_open, close_rate, close_profit_abs, close_date)""")
             db.execute("INSERT INTO trades VALUES (1, 'BTC', 1, 100, 100, '2025-01-01', 1, NULL, NULL, NULL)")
@@ -184,7 +185,7 @@ class MarketTests(unittest.TestCase):
                 db.execute("DELETE FROM positions")
         destination = self.root / "backup.sqlite3"
         backup(path, destination)
-        with sqlite3.connect(destination) as db:
+        with closing(sqlite3.connect(destination)) as db:
             self.assertEqual(db.execute("PRAGMA integrity_check").fetchone()[0], "ok")
             self.assertEqual(db.execute("SELECT cash FROM accounts WHERE engine='etre'").fetchone()[0], "4321")
             self.assertEqual(db.execute("SELECT COUNT(*) FROM positions").fetchone()[0], 1)
