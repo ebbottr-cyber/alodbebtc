@@ -30,6 +30,10 @@ Envanter görev adını ve çalışma dizinini, 3000 portunu ve Python, Node, Fr
 
 `deploy/v7/online.ps1` yönetici PowerShell oturumunda aday ve temel commit arşivlerini GitHub'dan indirir. Arşivler SHA-256 ile doğrulanır ve geçici dizin temizlenir. `-Action Verify` varsayılan salt okunur ön kontroldür. `-Action Inventory` Windows görev ve süreç envanterini çıkarır. Üretim kaynakları doğrulandıktan sonra `-Action Apply` mevcut yedekleme ve doğrulama akışını çağırır. `-Action Rollback` önceki sürüm için mevcut geri dönüş betiğini kullanır. Varsayılan Windows Python yolu `C:\Python312\python.exe` değeridir.
 
+## Etkin VPS kaynaklarını toplama
+
+Ön kontrol `Release differs from verified base` döndürürse etkin VPS kaynakları GitHub tabanından farklıdır. `deploy/v7/collect-source.ps1` etkin panel sürümünü Scheduled Task üzerinden bulur. Kaynak kodu ve sınırlı görev envanterini Windows kullanıcı dizininde bir ZIP'e yazar. Görev parametresi değerleri, veritabanları, canlı ayar dosyaları, model dosyaları ve loglar arşiv dışında kalır. Yaygın kimlik bilgisi kalıpları bulunan kaynaklar `inventory.json` içindeki `held_files` alanına yazılır. Arşivi paylaşmadan önce kaynaklarda gömülü anahtar veya parola bulunmadığını inceleyin.
+
 ## Kaynak eşlemesi
 
 `v7-sources.example.toml` bir şablondur. Üretici süreçler ve gerçek dosya yolları belirlendikten sonra ilgili alanlar `state\v7-sources.toml` içinde tanımlanır. Her piyasa, kendi motorundan atomik olarak yayımlanan iki JSON kullanır. Yayımlayıcıların kaynaklarının bu pakete ayrıca bağlanması gerekir. Model ve emir motoru arasında V7 panelinden yazma yolu bulunmaz.
