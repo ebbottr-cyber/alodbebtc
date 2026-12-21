@@ -12,7 +12,7 @@ from zipfile import ZIP_DEFLATED, ZipFile
 from v7_deploy import RUNTIME, digest
 
 ROOT = Path(__file__).resolve().parents[1]
-BASE = "f767bf387abfa77efa6902b1cdb2e1b662f342"
+BASE = "f767bf387abfa77efa6902b1cdb2e7e1b662f342"
 WHEEL = "psutil-7.2.2-cp37-abi3-win_amd64.whl"
 REQUIREMENTS = ROOT / "deploy/v7/requirements-windows.txt"
 
