@@ -95,9 +95,15 @@ DB_VERSION = 6
 
 
 class Paper:
-    def __init__(self, path, risks):
+    def __init__(self, path, risks, *, read_only=False):
         self.path = path
         self.risks = risks
+        self.read_only = read_only
+        if read_only:
+            with closing(self.connect()) as db:
+                if self.check_schema(db) != DB_VERSION:
+                    raise ValueError("V7 monitor requires an existing compatible paper ledger")
+            return
         path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
         with closing(self.connect()) as db, db:
             version = self.check_schema(db)
@@ -283,7 +289,10 @@ class Paper:
                 raise
 
     def connect(self):
-        db = sqlite3.connect(self.path, timeout=5)
+        target = self.path.resolve().as_uri() + "?mode=ro" if self.read_only else self.path
+        db = sqlite3.connect(target, timeout=.25 if self.read_only else 5, uri=self.read_only)
+        if self.read_only:
+            db.execute("PRAGMA query_only=ON")
         db.row_factory = sqlite3.Row
         return db
 
@@ -627,6 +636,16 @@ class Paper:
             cash += Paper.mark(row, D(row["mark"]))
         return cash
 
+    def transition_positions(self):
+        with closing(self.connect()) as db, db:
+            db.execute("BEGIN")
+            return {
+                engine: {"open_positions": db.execute(
+                    "SELECT COUNT(*) FROM positions WHERE engine=?", (engine,)
+                ).fetchone()[0]}
+                for engine in ("etre", "bealod")
+            }
+
     def dashboard(self, intervals):
         result = {}
         now = int(time())
@@ -664,7 +683,8 @@ class Paper:
                     "fills": [dict(row) for row in db.execute(
                         "SELECT * FROM fills WHERE engine=? ORDER BY id DESC LIMIT 100", (engine,))],
                     "history": [dict(row) for row in db.execute(
-                        "SELECT * FROM equity WHERE engine=? ORDER BY bucket", (engine,))],
+                        "SELECT * FROM equity WHERE engine=? AND bucket>=? ORDER BY bucket LIMIT 576",
+                        (engine, now - CHART_RETENTION),)],
                 }
                 if engine == "bealod":
                     result[engine]["decisions"] = [

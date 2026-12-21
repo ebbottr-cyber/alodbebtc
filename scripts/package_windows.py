@@ -30,7 +30,7 @@ def write_package(destination: Path, wheels: Path) -> None:
             paths = sorted(root.rglob("*")) if root.is_dir() else [root]
             for path in paths:
                 if (path.is_file() and not path.is_symlink() and "__pycache__" not in path.parts
-                        and (path.suffix in {".py", ".html", ".css", ".js", ".mjs", ".toml", ".md", ".ps1", ".txt"}
+                        and (path.suffix in {".py", ".html", ".css", ".js", ".mjs", ".toml", ".md", ".ps1", ".txt", ".webmanifest", ".png"}
                              or path.name == "COPYING")):
                     bundle.write(path, Path("ALODBEBTC") / path.relative_to(ROOT))
 

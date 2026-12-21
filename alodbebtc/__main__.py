@@ -24,10 +24,13 @@ from .news import News
 from .paper import Paper
 from .panel_auth import PanelAuth
 from .pumpportal import PumpPortal
+from .v7 import V7, config_sources
 
 WEB = ROOT / "alodbebtc" / "web"
 PAGES = {"/": "index.html", "/app.js": "app.js", "/styles.css": "styles.css",
-         "/price-chart.mjs": "price-chart.mjs"}
+         "/price-chart.mjs": "price-chart.mjs", "/v7-panel.mjs": "v7-panel.mjs",
+         "/manifest.webmanifest": "manifest.webmanifest", "/sw.js": "sw.js",
+         "/icon-192.png": "icon-192.png", "/icon-512.png": "icon-512.png"}
 
 
 def poll(engine, adapter, interval, paper, stop):
@@ -74,7 +77,8 @@ AI_STAGES = [
 ]
 
 
-def handler(paper, intervals, news, auth, discovery=None):
+def handler(paper, intervals, news, auth, discovery=None, v7=None):
+    v7 = v7 if v7 is not None else V7({})
     class Handler(BaseHTTPRequestHandler):
         timeout = 10
 
@@ -94,6 +98,10 @@ def handler(paper, intervals, news, auth, discovery=None):
                     data["bealod"]["discovery"] = discovery.state
                 data["bealod"]["counterfactuals"] = paper.counterfactuals()
                 self.json(data)
+            elif route == "/api/v7/dashboard":
+                self.json(v7.dashboard())
+            elif route == "/api/v7/legacy":
+                self.json(paper.transition_positions())
             elif route == "/api/news":
                 self.json(news.snapshot())
             elif route == "/api/ai":
@@ -112,8 +120,9 @@ def handler(paper, intervals, news, auth, discovery=None):
                 self.json({**paper.chart(engine, asset), "gap": intervals[engine] * 3})
             elif route in PAGES:
                 path = WEB / PAGES[route]
-                media = mimetypes.guess_type(path)[0]
-                self.respond(200, path.read_bytes(), f"{media}; charset=utf-8")
+                media = {".mjs": "text/javascript", ".webmanifest": "application/manifest+json"}.get(
+                    path.suffix, mimetypes.guess_type(path)[0])
+                self.respond(200, path.read_bytes(), media if path.suffix == ".png" else f"{media}; charset=utf-8")
             else:
                 self.respond(404, b"Not found", "text/plain")
 
@@ -177,6 +186,7 @@ def main():
     parser.add_argument("--config", type=Path, default=ROOT / "settings.toml")
     parser.add_argument("--data-dir", type=Path, default=ROOT / "var")
     parser.add_argument("--log-file", type=Path)
+    parser.add_argument("--v7-sources", type=Path, help="Harici paper motorları için kaynak tanımları")
     maintenance = parser.add_mutually_exclusive_group()
     maintenance.add_argument("--check", action="store_true", help="Kurulumu ve yapılandırmayı ağ erişimi olmadan doğrula")
     maintenance.add_argument("--backup", type=Path, help="Paper defterini yeni bir SQLite dosyasına yedekle")
@@ -187,7 +197,10 @@ def main():
     database = args.data_dir / "alodbebtc.sqlite3"
     try:
         settings = Settings(args.config)
-        adapters = {"bealod": BEALOD(settings), "etre": ETRE(settings)}
+        source_config = args.v7_sources or args.data_dir / "v7-sources.toml"
+        monitor_only = args.v7_sources is not None or source_config.exists()
+        sources = config_sources(source_config) if monitor_only else {}
+        adapters = {} if monitor_only else {"bealod": BEALOD(settings), "etre": ETRE(settings)}
         if not 0 <= args.port <= 65535:
             raise ValueError("Geçersiz port")
         if args.backup is not None:
@@ -216,23 +229,25 @@ def main():
     signal.signal(signal.SIGTERM, terminate)
     try:
         with TerminalServer((args.host, args.port), BaseHTTPRequestHandler) as server, runtime_lock(args.data_dir):
-            paper = Paper(database, settings.risks)
+            paper = Paper(database, settings.risks, read_only=monitor_only)
             auth = PanelAuth(args.data_dir / "panel.password")
             if args.log_file is not None:
                 log = RotatingFileHandler(args.log_file, maxBytes=2_000_000, backupCount=3, encoding="utf-8")
                 log.setFormatter(logging.Formatter("%(asctime)s %(levelname)s %(message)s"))
                 logging.getLogger().addHandler(log)
-            discovery = PumpPortal(paper.save_pump_event)
-            adapters["bealod"].pump_candidates = paper.pump_candidates
-            adapters["bealod"].counterfactual_targets = paper.counterfactual_targets
-            server.RequestHandlerClass = handler(paper, intervals, news, auth, discovery)
+            discovery = None if monitor_only else PumpPortal(paper.save_pump_event)
+            if discovery is not None:
+                adapters["bealod"].pump_candidates = paper.pump_candidates
+                adapters["bealod"].counterfactual_targets = paper.counterfactual_targets
+            server.RequestHandlerClass = handler(paper, intervals, news, auth, discovery, V7(sources))
             server.workers = [
                 Thread(name=engine, target=poll, args=(engine, adapter, intervals[engine], paper, stop), daemon=True)
                 for engine, adapter in adapters.items()
             ] + [
                 Thread(name="news", target=news.run, args=(stop,), daemon=True),
-                Thread(name="pumpportal", target=discovery.run, args=(stop,), daemon=True),
             ]
+            if discovery is not None:
+                server.workers.append(Thread(name="pumpportal", target=discovery.run, args=(stop,), daemon=True))
             for worker in server.workers:
                 worker.start()
             logging.info("ALODBEBTC paper terminal listening on %s:%s", args.host, server.server_port)

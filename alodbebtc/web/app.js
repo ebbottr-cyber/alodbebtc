@@ -1,7 +1,14 @@
 import { drawPriceChart } from "/price-chart.mjs";
 
+import { isV7Page, renderV7 } from "/v7-panel.mjs";
+
 const byId = (id) => document.getElementById(id);
 const labels = {
+  portfoy: { title: "Merkezi portföy", market: "PAPER" },
+  freqai: { title: "Binance USDⓈ-M Futures", market: "FREQAI" },
+  kaiser: { title: "Solana Meme Coin", market: "KAISER" },
+  bist: { title: "BIST", market: "PAPER" },
+  nasdaq: { title: "NASDAQ", market: "PAPER" },
   haberler: { title: "Haberler", market: "KRİPTO HABER AKIŞI" },
   "yapay-zeka": { title: "Yapay zekâ", market: "MODEL VE AKADEMİ DURUMU" },
   bealod: { title: "Solana Meme Coin", market: "BEALOD", currency: "USD" },
@@ -13,6 +20,8 @@ const percent = (value) => value == null ? "—" : "%" + number(value * 100, 1);
 const timestamp = (ts) => ts ? new Date(ts * 1000).toLocaleString("tr-TR") : "—";
 const direction = (side) => ({ long: "Long", short: "Short", flat: "Nötr" })[side] ?? "—";
 let dataset;
+let v7 = {};
+let legacy;
 let table = "watch";
 const selected = {};
 const resources = new Map();
@@ -27,7 +36,7 @@ const statusLabels = { ready: "Aktif", warming: "Bekleniyor", no_data: "Veri bek
 
 function activePage() {
   const page = location.hash.slice(1);
-  return Object.hasOwn(labels, page) ? page : "bealod";
+  return Object.hasOwn(labels, page) ? page : "portfoy";
 }
 
 function marketPage(page) {
@@ -109,17 +118,13 @@ function instruments(data) {
 }
 
 function renderMarketStrip() {
-  for (const engine of ["etre", "bealod"]) {
-    const { market } = dataset[engine];
-    const quote = market.watch.find(item => item.asset === selected[engine] && item.price != null)
-      ?? market.watch.find(item => item.price != null);
+  for (const engine of ["freqai", "kaiser", "bist", "nasdaq"]) {
+    const report = v7.data?.markets?.[engine];
     const status = byId(engine + "-strip-state");
-    byId(engine + "-strip-value").textContent = number(quote?.price, engine === "etre" ? 4 : 8);
-    byId(engine + "-strip-unit").textContent = quote?.symbol ?? labels[engine].currency;
-    byId(engine + "-strip-unit").title = labels[engine].currency;
-    status.dataset.state = market.status;
-    status.textContent = statusLabels[market.status] ?? "Bekleniyor";
-    status.title = market.detail;
+    const state = v7.failed ? "STALE" : report?.status ?? "UNKNOWN";
+    status.dataset.state = ["RUNNING", "TRAINING", "DOWNLOADING"].includes(state) ? "ready" : "error";
+    status.textContent = state;
+    status.title = report?.data_status ?? "";
   }
 }
 
@@ -440,15 +445,22 @@ function render() {
     else link.removeAttribute("aria-current");
   }
   const marketView = marketPage(engine);
+  renderMarketStrip();
   byId("trading-area").hidden = !marketView;
   byId("research-area").hidden = marketView;
   byId("workspace").dataset.market = marketView ? engine : "research";
   byId("watch-toggle").hidden = !marketView;
   if (!marketView) {
-    if (dataset) renderMarketStrip();
     byId("market-symbol").hidden = true;
-    renderResearch(engine);
-    loadResearch(engine);
+    if (isV7Page(engine)) {
+      byId("status").textContent = v7.failed ? "Veri yenilenemedi" : v7.data ? "" : "Yükleniyor";
+      byId("status").dataset.state = v7.failed ? "error" : "ready";
+      byId("updated").textContent = "";
+      renderV7(byId("research-area"), engine, v7, legacy);
+    } else {
+      renderResearch(engine);
+      loadResearch(engine);
+    }
     return;
   }
   if (!dataset) return;
@@ -485,8 +497,32 @@ function render() {
   drawChart(data.history);
 }
 
+async function refreshV7() {
+  try {
+    v7 = { data: await json("/api/v7/dashboard") };
+  } catch {
+    v7 = { ...v7, failed: true };
+  } finally {
+    renderMarketStrip();
+    if (isV7Page(activePage())) render();
+    setTimeout(refreshV7, 10000);
+  }
+}
+
+async function refreshLegacy() {
+  try {
+    legacy = await json("/api/v7/legacy");
+  } catch {
+    legacy = undefined;
+  } finally {
+    if (activePage() === "portfoy") render();
+    setTimeout(refreshLegacy, 30000);
+  }
+}
+
 async function refresh() {
   try {
+    if (!marketPage(activePage())) return;
     dataset = await json("/api/dashboard");
     byId("notice").hidden = true;
     render();
@@ -508,7 +544,10 @@ for (const button of document.querySelectorAll("[data-table]")) {
     render();
   });
 }
-window.addEventListener("hashchange", render);
+window.addEventListener("hashchange", () => {
+  byId("notice").hidden = true;
+  render();
+});
 byId("instrument-select").addEventListener("change", (event) => selectInstrument(activePage(), event.target.value, false));
 byId("watch-toggle").addEventListener("click", () => {
   setWatchOpen(byId("watch-toggle").getAttribute("aria-expanded") !== "true");
@@ -535,3 +574,8 @@ window.addEventListener("resize", () => {
 });
 render();
 refresh();
+refreshV7();
+refreshLegacy();
+if ("serviceWorker" in navigator) {
+  navigator.serviceWorker.register("/sw.js").catch(() => {});
+}

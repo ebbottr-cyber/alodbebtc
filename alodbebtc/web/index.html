@@ -5,12 +5,14 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#0b0f14">
   <title>ALODBEBTC — AI Crypto Trading Terminal</title>
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="apple-touch-icon" href="/icon-192.png">
   <link rel="stylesheet" href="/styles.css">
   <script type="module" src="/app.js"></script>
 </head>
 <body class="shell">
   <header class="topbar">
-    <a class="brand" href="#bealod" aria-label="ALODBEBTC ana sayfa">
+    <a class="brand" href="#portfoy" aria-label="ALODBEBTC ana sayfa">
       <span class="brand-mark" aria-hidden="true"></span>
       <strong>ALODBE<b>BTC</b></strong>
     </a>
@@ -18,20 +20,32 @@
     <span class="paper-tag"><span class="dot" aria-hidden="true"></span> Paper trading</span>
   </header>
   <nav class="market-strip" aria-label="Piyasa özeti">
-    <a href="#etre" data-page="etre">
-      <span class="strip-name">Binance USDⓈ-M</span>
-      <strong id="etre-strip-value">—</strong><span id="etre-strip-unit" class="strip-unit">USDT</span>
-      <span id="etre-strip-state" class="strip-state" aria-label="Binance USDⓈ-M durumu">Bekleniyor</span>
+    <a href="#freqai" data-page="freqai">
+      <span class="strip-name">FREQAI · Binance Futures</span>
+      <span id="freqai-strip-state" class="strip-state">UNKNOWN</span>
     </a>
-    <a href="#bealod" data-page="bealod">
-      <span class="strip-name">Solana Meme Coin</span>
-      <strong id="bealod-strip-value">—</strong><span id="bealod-strip-unit" class="strip-unit">USD</span>
-      <span id="bealod-strip-state" class="strip-state" aria-label="Solana durumu">Bekleniyor</span>
+    <a href="#kaiser" data-page="kaiser">
+      <span class="strip-name">KAISER · Solana Meme</span>
+      <span id="kaiser-strip-state" class="strip-state">UNKNOWN</span>
+    </a>
+    <a href="#bist" data-page="bist">
+      <span class="strip-name">BIST</span>
+      <span id="bist-strip-state" class="strip-state">UNKNOWN</span>
+    </a>
+    <a href="#nasdaq" data-page="nasdaq">
+      <span class="strip-name">NASDAQ</span>
+      <span id="nasdaq-strip-state" class="strip-state">UNKNOWN</span>
     </a>
   </nav>
   <aside class="rail">
     <nav aria-label="Terminal menüsü">
       <p class="caption">Piyasalar</p>
+      <a href="#portfoy" data-page="portfoy">Merkezi portföy</a>
+      <a href="#freqai" data-page="freqai">Binance Futures <small>FREQAI</small></a>
+      <a href="#kaiser" data-page="kaiser">Solana Meme Coin <small>KAISER</small></a>
+      <a href="#bist" data-page="bist">BIST</a>
+      <a href="#nasdaq" data-page="nasdaq">NASDAQ</a>
+      <p class="caption">Geçiş geçmişi</p>
       <a href="#etre" data-page="etre">Binance Futures <small>ETRE</small></a>
       <a href="#bealod" data-page="bealod">Solana Meme Coin <small>BEALOD</small></a>
       <p class="caption">Araştırma</p>
@@ -41,6 +55,11 @@
   </aside>
   <main id="terminal">
     <nav class="workspace-tabs" aria-label="Çalışma alanları">
+      <a href="#portfoy" data-page="portfoy">Portföy</a>
+      <a href="#freqai" data-page="freqai">FREQAI</a>
+      <a href="#kaiser" data-page="kaiser">KAISER</a>
+      <a href="#bist" data-page="bist">BIST</a>
+      <a href="#nasdaq" data-page="nasdaq">NASDAQ</a>
       <a href="#etre" data-page="etre">Binance <span>Futures</span></a>
       <a href="#bealod" data-page="bealod">Solana <span>Meme Coin</span></a>
       <a href="#haberler" data-page="haberler">Haberler</a>

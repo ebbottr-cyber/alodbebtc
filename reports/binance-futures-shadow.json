@@ -1,0 +1,62 @@
+{
+  "mode": "paper",
+  "live_orders": false,
+  "market": "freqai",
+  "version": "57f4abebe24341ae9a5f79b80dc6d96c",
+  "promotion": "HOLD",
+  "status": "SHADOW_REVIEW",
+  "trained_at": 1797848493,
+  "rows": 2955,
+  "candidates": [
+    {
+      "model": "LightGBMRegressor",
+      "balanced_accuracy": 0.5132735808792147,
+      "net_mean": -0.00015214808102083466,
+      "net_return": -0.08991951588331329,
+      "evaluated_trades": 103,
+      "walk_forward": [
+        {
+          "balanced_accuracy": 0.5399914365232285,
+          "net_mean": -0.0002882958139944627,
+          "net_return": -0.12771504559954697,
+          "evaluated_trades": 159
+        },
+        {
+          "balanced_accuracy": 0.521583068094696,
+          "net_mean": -0.00022416380838297144,
+          "net_return": -0.09952873092203932,
+          "evaluated_trades": 79
+        }
+      ]
+    },
+    {
+      "model": "XGBoost",
+      "balanced_accuracy": 0.5196116090482288,
+      "net_mean": -0.0002168715150110222,
+      "net_return": -0.12817106537151413,
+      "evaluated_trades": 122,
+      "walk_forward": [
+        {
+          "balanced_accuracy": 0.5147934061228859,
+          "net_mean": -0.0003420408154863191,
+          "net_return": -0.15152408126043937,
+          "evaluated_trades": 158
+        },
+        {
+          "balanced_accuracy": 0.5209674046883349,
+          "net_mean": -0.000426927100323752,
+          "net_return": -0.18955563254374588,
+          "evaluated_trades": 123
+        }
+      ]
+    }
+  ],
+  "baseline_always_long": {
+    "balanced_accuracy": 0.5,
+    "net_mean": -0.0010405147242681975,
+    "net_return": -0.6149442020425048,
+    "evaluated_trades": 591
+  },
+  "holdout_start": 1737836100,
+  "holdout_end": 1738367100
+}

@@ -1,0 +1,9 @@
+# V7 değişiklik raporu
+
+- Mevcut HTTP uygulamasının port 3000 ve Basic Auth akışında portföy, dört piyasanın durum kartları, model sinyalleri, açık pozisyonlar, işlem geçmişi ve özsermaye kayıtları eklendi. ETRE ve BEALOD pozisyon sayıları ayrı geçiş alanında görünür. Para birimleri ayrı gösterilir ve eksik değerler boş kalır.
+- FREQAI için PID ve heartbeat, log tazeliği, model artifact’leri ve SQLite paper defteri birbirinden bağımsız kontrol edilir. Parite yüzdesi yalnızca kaynağa dayalı kanıtla gösterilir. Strateji, eğitim ayarları ve mevcut model dosyalarında değişiklik yoktur.
+- KAISER son başarılı görüntüyü korur. Bağlantı kaybında veri STALE olur, kart ve menü kalır. Kesin süreç kaybı OFFLINE olarak görünür. Üretimdeki kesintinin kök nedeni için mevcut API logları, şema ve KAISER kaynak kodu gerekir.
+- Panel, BIST ve NASDAQ için etkin limitin 10 olmasını doğrular. Motorların risk katmanı, konfigürasyon ve runtime override kodu bu depoda bulunmadığından mevcut 3 limiti değiştirilmedi.
+- Akademi uzantısı bağımsız piyasa veri sözleşmeleri, LightGBM, FREQAI ve NASDAQ XGBoost karşılaştırma yolu, KAISER River gecikmeli etiket değerlendirmesi ve hisse verisi için mevcut Qlib sağlayıcısından veri çıkarma yolunu içerir. Araştırma dosyaları otomatik terfi üretmez.
+- Üretimde Akademi sonuç yazıcılarının ve piyasa veri çıkarıcılarının bağlanması, KAISER pump/dump ve rug risk modellerinin etiketlenmesi, hatalı sinyal ve kaçırılan fırsat kayıtlarının eşlenmesi, BIST/NASDAQ efektif seans-tatil doğrulaması, canlı piyasa gözlemlerini gölge tahmin komutuna bağlayan üreticiler, Optuna, VectorBT ve SHAP çalışmaları bekliyor.
+- Windows betikleri, mevcut görevün etkin release yolunu kullanır, bilinen runtime ağacını hash ile denetler, SQLite tutarlılık yedeği alır ve yalnızca mevcut paneli aynı portta değiştirir. Beklenmeyen görev eylemi ve yerel dosya yamaları uygulamayı durdurur. Diğer motorların verileri ve süreçleri güncellemenin dışındadır.

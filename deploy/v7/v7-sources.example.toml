@@ -1,0 +1,24 @@
+# Paths are examples. Discover the configured producers on the VPS before copying to state\v7-sources.toml.
+[markets.freqai]
+heartbeat = 'C:\ALODBE-FREQAI\runtime\heartbeat.json'
+snapshot = 'C:\ALODBE-FREQAI\runtime\paper-export.json'
+freqai_config = 'C:\ALODBE-FREQAI\runtime\resolved-dry-run.json'
+model_dir = 'C:\ALODBE-FREQAI\user_data\models\ACTIVE-IDENTIFIER'
+database = 'C:\ALODBE-FREQAI\runtime\tradesv3.dryrun.sqlite'
+log = 'C:\ALODBE-FREQAI\runtime\freqtrade.log'
+research = 'C:\ProgramData\ALODBEBTC-AI\research\freqai\latest.json'
+
+[markets.kaiser]
+heartbeat = 'C:\ALODBE-KAISER\runtime\heartbeat.json'
+snapshot = 'C:\ALODBE-KAISER\runtime\paper-export.json'
+research = 'C:\ProgramData\ALODBEBTC-AI\research\kaiser\latest.json'
+
+[markets.bist]
+heartbeat = 'C:\ProgramData\ALODBEBTC-BIST\runtime\heartbeat.json'
+snapshot = 'C:\ProgramData\ALODBEBTC-BIST\runtime\paper-export.json'
+research = 'C:\ProgramData\ALODBEBTC-AI\research\bist\latest.json'
+
+[markets.nasdaq]
+heartbeat = 'C:\ProgramData\ALODBEBTC-NASDAQ\runtime\heartbeat.json'
+snapshot = 'C:\ProgramData\ALODBEBTC-NASDAQ\runtime\paper-export.json'
+research = 'C:\ProgramData\ALODBEBTC-AI\research\nasdaq\latest.json'

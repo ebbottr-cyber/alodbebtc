@@ -1,0 +1,63 @@
+{
+  "sources": {
+    "btc-futures-2025-01.zip": "0867b0b8e22069621de45df42cc49a8df1b8217cf777529b1df6d43253927588",
+    "btc-futures-2025-02.zip": "44280cf80923ec6ee42e28e4606723b2f36909eab5c334ee5aee132ff989f12b"
+  },
+  "observation": {
+    "market": "freqai",
+    "mode": "paper",
+    "live_orders": false,
+    "observations": [
+      {
+        "asset": "BTC/USDT:USDT",
+        "observed_at": 1738386900,
+        "feature_at": 1738386900,
+        "cost": 0.001,
+        "features": {
+          "momentum": 0.0013370148549594063,
+          "volatility": 0.0012660643030590528,
+          "trend": -0.0011114082119508817,
+          "volume_change": -0.5049849288346417
+        }
+      }
+    ]
+  },
+  "predictions": [
+    {
+      "mode": "paper",
+      "live_orders": false,
+      "market": "freqai",
+      "model": "LightGBMRegressor",
+      "version": "57f4abebe24341ae9a5f79b80dc6d96c",
+      "scope": "HISTORICAL_REPLAY",
+      "observed_at": 1738386900,
+      "signals": [
+        {
+          "asset": "BTC/USDT:USDT",
+          "observed_at": 1738386900,
+          "expires_at": 1738387800,
+          "signal": "WAIT",
+          "score": 3.566988720755097e-05
+        }
+      ]
+    },
+    {
+      "mode": "paper",
+      "live_orders": false,
+      "market": "freqai",
+      "model": "XGBoost",
+      "version": "57f4abebe24341ae9a5f79b80dc6d96c",
+      "scope": "HISTORICAL_REPLAY",
+      "observed_at": 1738386900,
+      "signals": [
+        {
+          "asset": "BTC/USDT:USDT",
+          "observed_at": 1738386900,
+          "expires_at": 1738387800,
+          "signal": "WAIT",
+          "score": 0.00023070786846801639
+        }
+      ]
+    }
+  ]
+}

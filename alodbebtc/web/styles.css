@@ -45,7 +45,7 @@ a { color: inherit; text-decoration: none; }
 }
 .dot { display: inline-block; width: 6px; height: 6px; margin-right: 4px; border-radius: 50%; background: currentColor; vertical-align: 1px; }
 .market-strip {
-  grid-area: strip; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-area: strip; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr));
   background: var(--top); border-bottom: 1px solid var(--line); font-variant-numeric: tabular-nums;
 }
 .market-strip a {
@@ -203,11 +203,21 @@ tr:last-child td { border-bottom: 0; }
   .watch-panel.is-open { display: block; }
   .watchlist { max-height: 210px; }
   .price-plot { height: clamp(320px, 52svh, 440px); }
+  .market-strip { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .market-strip a { flex-wrap: wrap; column-gap: 5px; row-gap: 1px; }
   .strip-name { width: 100%; font-size: 11px; }
-  .strip-state { font-size: 10px; }
+  .strip-state { font-size: 10px; margin-left: 0; }
 }
 @media (max-width: 385px) {
   .brand-description { display: none; }
   .strip-state { margin-left: 0; }
 }
+
+.v7-grid { grid-template-columns: repeat(auto-fit, minmax(min(260px, 100%), 1fr)); }
+.v7-section { padding: 12px; min-width: 0; }
+.v7-section + .v7-section, .v7-grid + .v7-section { margin-top: 10px; }
+.v7-grid .v7-section { margin-top: 0; }
+.v7-section h2 { margin: 0 0 8px; font-size: 1rem; }
+.v7-section h2 a { color: inherit; }
+.v7-section dl { margin: 10px 0; }
+.v7-chart { display: block; width: 100%; height: auto; }
