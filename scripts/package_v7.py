@@ -65,11 +65,11 @@ def package(path, wheelhouse, quant=False, quant_wheels=None):
         if assets.keys() != ASSETS:
             raise ValueError("Unexpected Quant vendor file list")
         for name, expected in assets.items():
-            path = VENDOR / name
-            data = path.read_bytes()
+            vendor_path = VENDOR / name
+            data = vendor_path.read_bytes()
             if hashlib.sha256(data).hexdigest() != expected:
                 raise ValueError(f"Quant browser asset integrity mismatch: {name}")
-            vendor[path.relative_to(ROOT).as_posix()] = data
+            vendor[vendor_path.relative_to(ROOT).as_posix()] = data
         index.update(series="ALODBEBTC-QUANT-V1", previous_navy=fingerprint(PREVIOUS_NAVY),
                      previous_navy_commit=PREVIOUS_NAVY)
         index["v7"].update({name:digest(data,name) for name,data in vendor.items()})
