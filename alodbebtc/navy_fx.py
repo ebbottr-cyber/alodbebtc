@@ -6,16 +6,22 @@ from time import time as epoch
 from .markets import public_data
 from .v7 import age, is_number, load_json
 
-MAX_AGE = {"TRY": 96 * 3600, "USDT": 3600}
+MAX_AGE = {"TRY": 96 * 3600, "EUR": 96 * 3600, "USDT": 3600}
+
+
+def frankfurter(currencies):
+    query = ",".join(currencies)
+    quote = public_data(f"https://api.frankfurter.dev/v1/latest?base=USD&symbols={query}", timeout=2)
+    if quote["base"] != "USD" or quote["amount"] != 1:
+        raise ValueError("FX denomination invalid")
+    day = datetime.combine(date.fromisoformat(quote["date"]), time(), tzinfo=timezone.utc)
+    return {unit: [{"at": day.timestamp(), "usd_per_unit": 1 / float(quote["rates"][unit]),
+                    "source": "Frankfurter · ECB"}]
+            for unit in currencies if quote["rates"].get(unit, 0) > 0}
 
 
 def public_try():
-    quote = public_data("https://api.frankfurter.dev/v1/latest?base=USD&symbols=TRY", timeout=2)
-    if quote["base"] != "USD" or quote["amount"] != 1 or quote["rates"]["TRY"] <= 0:
-        raise ValueError("FX denomination invalid")
-    day = datetime.combine(date.fromisoformat(quote["date"]), time(), tzinfo=timezone.utc)
-    return [{"at": day.timestamp(), "usd_per_unit": 1 / float(quote["rates"]["TRY"]),
-             "source": "Frankfurter · ECB"}]
+    return frankfurter(("TRY",))["TRY"]
 
 
 def public_usdt():
@@ -37,11 +43,14 @@ def series(config):
         return {currency: raw.get("rates", {}).get(currency, []) for currency in MAX_AGE}
     result = {}
     if config.get("public_fx") is True:
-        for currency, fetch in (("TRY", public_try), ("USDT", public_usdt)):
-            try:
-                result[currency] = fetch()
-            except (OSError, ValueError, KeyError, TypeError, IndexError):
-                continue
+        try:
+            result.update(frankfurter(("TRY", "EUR")))
+        except (OSError, ValueError, KeyError, TypeError):
+            pass
+        try:
+            result["USDT"] = public_usdt()
+        except (OSError, ValueError, KeyError, TypeError, IndexError):
+            pass
     return result
 
 

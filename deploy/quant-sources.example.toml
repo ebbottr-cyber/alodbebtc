@@ -1,0 +1,23 @@
+# Merge the relevant sections into the existing state/v7-sources.toml.
+# Keep existing [markets.*] and [navy] mappings.
+[quant]
+# archive_database = 'C:\ProgramData\ALODBEBTC\state\quant-research.sqlite3'
+# archive_symbol = 'BTCUSDT'
+# whales = 'C:\ProgramData\ALODBEBTC\state\solana-shadow-transfers.json'
+# fundamentals = 'C:\ProgramData\ALODBEBTC\state\openbb-research.json'
+
+[quant.bars]
+# bealod = 'C:\ProgramData\ALODBEBTC\state\bealod-bars.json'
+# bist = 'C:\ProgramData\ALODBEBTC\state\bist-bars.json'
+
+# [quant.engines.nyse]
+# heartbeat = 'C:\ProgramData\ALODBEBTC\state\nyse-heartbeat.json'
+# snapshot = 'C:\ProgramData\ALODBEBTC\state\nyse-paper-snapshot.json'
+
+# [quant.engines.xetra]
+# heartbeat = 'C:\ProgramData\ALODBEBTC\state\xetra-heartbeat.json'
+# snapshot = 'C:\ProgramData\ALODBEBTC\state\xetra-paper-snapshot.json'
+
+# [quant.ccxt.etre]
+# name = 'binanceusdm'
+# symbol = 'BTC/USDT:USDT'

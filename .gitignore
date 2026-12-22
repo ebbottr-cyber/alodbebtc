@@ -9,3 +9,4 @@ runtime.lock
 *.sqlite3-wal
 dist/
 v7-manifest.json
+alodbebtc/web/quant-vendor/

@@ -4,6 +4,9 @@ Navy, port 3000’deki mevcut Python paneline dört piyasa görünümü ve Merke
 
 ## Belgeler
 
+- [Quant V1 entegrasyonu ve Windows paketi](QUANT-V1.md)
+- [Quant bağımlılık incelemesi](QUANT-DEPENDENCIES.md)
+- [Quant test ve performans raporu](QUANT-TEST-REPORT.md)
 - [Değişiklikler ve API](CHANGELOG.md)
 - [Test raporu](TEST-REPORT.md)
 - [VPS dağıtım ve kaynak doğrulama raporu](DEPLOYMENT-REPORT.md)

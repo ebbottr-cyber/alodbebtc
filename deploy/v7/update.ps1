@@ -33,10 +33,12 @@ try {
         throw 'The verified VPS market source mappings are missing.'
     }
     Get-V7Panel $target | Out-Null
-    $previousV7 = Join-Path $target.Root 'v7-deployment.json'
-    if (Test-Path -LiteralPath $previousV7 -PathType Leaf) {
-        $old = Get-Content -LiteralPath $previousV7 -Raw | ConvertFrom-Json
-        if ($old.Status -eq 'Pending') { throw 'The previous deployment journal is pending.' }
+    foreach ($previousJournal in @('v7-deployment.json','navy-deployment.json')) {
+        $previousV7 = Join-Path $target.Root $previousJournal
+        if (Test-Path -LiteralPath $previousV7 -PathType Leaf) {
+            $old = Get-Content -LiteralPath $previousV7 -Raw | ConvertFrom-Json
+            if ($old.Status -eq 'Pending') { throw 'The previous deployment journal is pending.' }
+        }
     }
     $machine = Get-CimInstance Win32_OperatingSystem
     if ($machine.FreePhysicalMemory -lt (3GB / 1KB) -or
@@ -51,6 +53,10 @@ try {
         'bist-paper.sqlite3' = 'C:\ProgramData\ALODBEBTC-BIST\stateist_paper.sqlite3'
         'nasdaq-history.sqlite3' = 'C:\ProgramData\ALODBEBTC-NASDAQ\history\nasdaq_history.sqlite3'
         'nasdaq-engine.sqlite3' = 'C:\ProgramData\ALODBEBTC-NASDAQ\auto-paper-pilot\engine.sqlite3'
+    }
+    $quantArchive = Join-Path $target.State 'quant-research.sqlite3'
+    if ($target.Quant -and (Test-Path -LiteralPath $quantArchive -PathType Leaf)) {
+        $databasePaths['quant-research.sqlite3'] = $quantArchive
     }
     $backupBytes = 0L
     foreach ($source in $databasePaths.Values) {
@@ -91,8 +97,17 @@ try {
     $requirements = Join-Path $PSScriptRoot 'requirements-windows.txt'
     Invoke-V7Python $target.Python @('-m', 'pip', '--disable-pip-version-check', 'install', '--no-index',
         '--require-hashes', '--no-deps', '--find-links', $wheelhouse, '--target', $release, '-r', $requirements)
+    if ($target.Quant) {
+        $quantRequirements = Join-Path $script:PackageRoot 'deploy\requirements-quant-ccxt-win312.lock.txt'
+        $quantWheelhouse = Join-Path $wheelhouse 'quant'
+        Invoke-V7Python $target.Python @('-m', 'pip', '--disable-pip-version-check', 'install', '--no-index',
+            '--require-hashes', '--no-deps', '--find-links', $quantWheelhouse, '--target', $release, '-r', $quantRequirements)
+    }
     Push-Location -LiteralPath $release
     try {
+        if ($target.Quant) {
+            Invoke-V7Python $target.Python @('-c', 'import ccxt; assert ccxt.__version__ == "4.5.98"')
+        }
         Invoke-V7Python $target.Python @('-m', 'alodbebtc', '--data-dir', $target.State, '--config', $target.Config, '--check')
         Invoke-V7Python $target.Python @('-m', 'alodbebtc.navy_preflight', $target.Sources)
     } finally { Pop-Location }

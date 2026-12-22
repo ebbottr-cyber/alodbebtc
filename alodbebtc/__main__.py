@@ -25,10 +25,12 @@ from .news import News
 from .paper import Paper
 from .panel_auth import PanelAuth
 from .pumpportal import PumpPortal
+from .quant import SECTIONS, Quant, configure as config_quant
 from .v7 import MARKETS, V7, config_sources
 
 WEB = ROOT / "alodbebtc" / "web"
-PAGES = {"/": "navy.html", "/legacy": "index.html", "/navy.css": "navy.css", "/navy.mjs": "navy.mjs", "/app.js": "app.js", "/styles.css": "styles.css",
+QUANT_VENDOR = {"lightweight.js", "echarts.js", "force-graph.js", "motion.js"}
+PAGES = {"/": "navy.html", "/quant": "quant.html", "/quant.mjs": "quant.mjs", "/quant.css": "quant.css", "/legacy": "index.html", "/navy.css": "navy.css", "/navy.mjs": "navy.mjs", "/app.js": "app.js", "/styles.css": "styles.css",
          "/price-chart.mjs": "price-chart.mjs", "/v7-panel.mjs": "v7-panel.mjs",
          "/manifest.webmanifest": "manifest.webmanifest", "/sw.js": "sw.js",
          "/icon-192.png": "icon-192.png", "/icon-512.png": "icon-512.png"}
@@ -78,9 +80,11 @@ AI_STAGES = [
 ]
 
 
-def handler(paper, intervals, news, auth, discovery=None, v7=None, navy=None):
+def handler(paper, intervals, news, auth, discovery=None, v7=None, navy=None, quant=None):
     v7 = v7 if v7 is not None else V7({})
     navy = navy if navy is not None else Navy(v7)
+
+    quant = quant if quant is not None else Quant(navy, paper, intervals)
 
     class Handler(BaseHTTPRequestHandler):
         timeout = 10
@@ -105,6 +109,16 @@ def handler(paper, intervals, news, auth, discovery=None, v7=None, navy=None):
                 self.json(v7.dashboard())
             elif route == "/api/v7/legacy":
                 self.json(paper.transition_positions())
+            elif route.startswith("/api/quant/"):
+                section = route.removeprefix("/api/quant/").rstrip("/")
+                if section not in SECTIONS:
+                    self.send_error(404)
+                    return
+                try:
+                    params = parse_qs(request.query, max_num_fields=12)
+                    self.json(quant.read(section, params))
+                except ValueError:
+                    self.send_error(400)
             elif route.startswith("/api/v7/"):
                 part = route.removeprefix("/api/v7/").rstrip("/")
                 if part not in PARTS and part not in {f"markets/{name}" for name in MARKETS}:
@@ -140,6 +154,12 @@ def handler(paper, intervals, news, auth, discovery=None, v7=None, navy=None):
                     self.send_error(400)
                     return
                 self.json({**paper.chart(engine, asset), "gap": intervals[engine] * 3})
+            elif route.startswith("/quant/vendor/") and route.removeprefix("/quant/vendor/") in QUANT_VENDOR:
+                path = WEB / "quant-vendor" / route.removeprefix("/quant/vendor/")
+                if path.is_file():
+                    self.respond(200, path.read_bytes(), "text/javascript; charset=utf-8")
+                else:
+                    self.send_error(404)
             elif route in PAGES:
                 path = WEB / PAGES[route]
                 media = {".mjs": "text/javascript", ".webmanifest": "application/manifest+json"}.get(
@@ -225,6 +245,7 @@ def main():
         monitor_only = args.v7_sources is not None or source_config.exists()
         sources = config_sources(source_config) if monitor_only else {}
         navy_config = config_navy(source_config) if monitor_only else {}
+        quant_config = config_quant(source_config) if monitor_only else {}
         adapters = {} if monitor_only else {"bealod": BEALOD(settings), "etre": ETRE(settings)}
         if not 0 <= args.port <= 65535:
             raise ValueError("Geçersiz port")
@@ -266,7 +287,8 @@ def main():
                 adapters["bealod"].counterfactual_targets = paper.counterfactual_targets
             v7 = V7(sources)
             navy = Navy(v7, navy_config, args.data_dir if monitor_only else None)
-            server.RequestHandlerClass = handler(paper, intervals, news, auth, discovery, v7, navy)
+            quant = Quant(navy, paper, intervals, quant_config)
+            server.RequestHandlerClass = handler(paper, intervals, news, auth, discovery, v7, navy, quant)
             server.workers = [
                 Thread(name=engine, target=poll, args=(engine, adapter, intervals[engine], paper, stop), daemon=True)
                 for engine, adapter in adapters.items()

@@ -26,7 +26,7 @@ STATES = {"WAITING", "RUNNING", "COMPLETED", "FAILED", "HOLD", "INSUFFICIENT_DAT
           "PENDING_VALIDATION", "PENDING_RESOURCES", "PENDING_LOCK", "PROMOTION_REJECTED"}
 REPORT_FIELDS = {
     "academy": "market stage state started_at finished_at duration rows approved_labels next_run model version",
-    "models": "market model version model_type state trained_at train_rows test_rows validation",
+    "models": "market model version model_type state trained_at train_rows test_rows validation role challenger_of drift",
     "training": "market model version model_type state trained_at train_rows test_rows baseline accuracy precision recall f1 auc pr_auc mae rmse r2 train_loss validation_loss duration data_start data_end purge embargo leakage overfitting net_return validation",
     "learning": "market model state observed_at observations approved_labels learned_samples drift distribution_change accuracy_change lesson",
     "optimization": "market strategy version state trials parameters sharpe profit_factor drawdown net_return costs walk_forward out_of_sample scope",

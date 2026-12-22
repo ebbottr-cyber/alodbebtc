@@ -46,9 +46,14 @@ function Get-V7Target([string]$Root) {
     if ($principal -ne 'S-1-5-19') {
         throw 'Unexpected task principal.'
     }
+    $isQuantPackage = $false
+    if (Test-Path -LiteralPath $script:FileManifest -PathType Leaf) {
+        $isQuantPackage = (Get-Content -LiteralPath $script:FileManifest -Raw | ConvertFrom-Json).series -eq 'ALODBEBTC-QUANT-V1'
+    }
+    $journalName = if ($isQuantPackage) { 'quant-v1-deployment.json' } else { 'navy-deployment.json' }
     return [PSCustomObject]@{ Root = $rootPath; Task = $task; Action = $action; Active = $working;
         Releases = $releases; State = $state; Config = $config; Ledger = $ledger; Python = $python;
-        Sources = (Join-Path $state 'v7-sources.toml'); Journal = (Join-Path $rootPath 'navy-deployment.json') }
+        Sources = (Join-Path $state 'v7-sources.toml'); Journal = (Join-Path $rootPath $journalName); Quant = $isQuantPackage }
 }
 
 function Test-V7Tree($Target, [string]$Release, [string]$Kind) {
@@ -76,6 +81,12 @@ function Get-V7Panel($Target, [switch]$V7) {
             if ($item.status -notin @('RUNNING', 'TRAINING', 'DOWNLOADING') -or
                 $item.data_status -ne 'FRESH' -or -not $item.currency_verified -or $item.max_positions -lt 1) {
                 throw "V7 market evidence is unavailable or inconsistent for $market."
+            }
+        }
+        if ($Target.Quant) {
+            $quant = Invoke-RestMethod -Uri 'http://127.0.0.1:3000/api/quant/overview' -Headers $headers -TimeoutSec 8
+            if ($quant.data.execution.live_orders -ne $false -or @($quant.data.markets).Count -ne 6) {
+                throw 'Quant market overview verification failed.'
             }
         }
         return $report

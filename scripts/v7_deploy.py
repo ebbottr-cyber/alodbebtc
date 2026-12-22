@@ -33,7 +33,7 @@ def enumerate_runtime(root):
 def verify_tree(release, manifest, which):
     index = json.loads(manifest.read_text(encoding="utf-8"))
     actual = dict(enumerate_runtime(release))
-    if which == "base" and actual == index.get("previous_v7"):
+    if which == "base" and actual in (index.get("previous_v7"), index.get("previous_navy")):
         return
     reference = index[which]
     differing = sorted(name for name in actual.keys() | reference.keys()

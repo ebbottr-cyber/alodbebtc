@@ -445,7 +445,8 @@ class MarketSource:
             if result["status"] not in ACTIVE or (self.market == "kaiser" and result["data_status"] != "FRESH"):
                 result["data_status"] = "STALE"
             result["limit_verified"] = (result["data_status"] == "FRESH"
-                                        and result["max_positions"] == LIMITS[self.market])
+                                        and result["max_positions"] == LIMITS.get(self.market)
+                                        and self.market in LIMITS)
         return result
 
     def snapshot(self):
