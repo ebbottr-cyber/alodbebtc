@@ -12,6 +12,7 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
+Add-Type -AssemblyName System.IO.Compression
 Add-Type -AssemblyName System.IO.Compression.FileSystem
 
 $sourceExtensions = @('.py', '.ps1', '.psm1', '.js', '.mjs', '.cjs', '.ts', '.tsx', '.jsx', '.html', '.css', '.webmanifest')
