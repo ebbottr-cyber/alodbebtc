@@ -4,7 +4,7 @@ heartbeat = 'C:\ALODBE-FREQAI\runtime\heartbeat.json'
 snapshot = 'C:\ALODBE-FREQAI\runtime\paper-export.json'
 freqai_config = 'C:\ALODBE-FREQAI\runtime\resolved-dry-run.json'
 model_dir = 'C:\ALODBE-FREQAI\user_data\models\ACTIVE-IDENTIFIER'
-database = 'C:\ALODBE-FREQAI\runtime\tradesv3.dryrun.sqlite'
+database = 'C:\ALODBE-FREQAI\freqai-paper.sqlite3'
 log = 'C:\ALODBE-FREQAI\runtime\freqtrade.log'
 research = 'C:\ProgramData\ALODBEBTC-AI\research\freqai\latest.json'
 
@@ -22,3 +22,14 @@ research = 'C:\ProgramData\ALODBEBTC-AI\research\bist\latest.json'
 heartbeat = 'C:\ProgramData\ALODBEBTC-NASDAQ\runtime\heartbeat.json'
 snapshot = 'C:\ProgramData\ALODBEBTC-NASDAQ\runtime\paper-export.json'
 research = 'C:\ProgramData\ALODBEBTC-AI\research\nasdaq\latest.json'
+
+# Verified Windows paths only. Copy individual settings after source inspection.
+[navy]
+public_fx = false
+public_binance = false
+# academy = 'C:\ProgramData\ALODBEBTC-AI\exports\academy.json'
+# training = 'C:\ProgramData\ALODBEBTC-AI\exports\training.json'
+# shared_lock = 'C:\ProgramData\ALODBEBTC-AI\shared_ai.lock'
+
+# [navy.market_quotes]
+# kaiser = 'C:\ALODBE-KAISER\runtime\quote-export.json'

@@ -61,7 +61,7 @@ class MobileTests(unittest.TestCase):
                 errors = []
                 page.on("pageerror", lambda error: errors.append(str(error)))
                 page.clock.install()
-                page.goto(f"http://127.0.0.1:{server.server_port}/")
+                page.goto(f"http://127.0.0.1:{server.server_port}/legacy")
                 expect(page.get_by_role("heading", name="Merkezi portföy")).to_be_visible()
                 menu = page.locator(".workspace-tabs a[data-page='kaiser']")
                 expect(menu).to_be_visible()

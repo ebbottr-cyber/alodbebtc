@@ -20,14 +20,15 @@ from urllib.parse import parse_qs, urlsplit
 from .bealod import BEALOD
 from .config import ROOT, Settings
 from .markets import ETRE, retry_delay
+from .navy import PARTS, Navy, config_navy, report_csv
 from .news import News
 from .paper import Paper
 from .panel_auth import PanelAuth
 from .pumpportal import PumpPortal
-from .v7 import V7, config_sources
+from .v7 import MARKETS, V7, config_sources
 
 WEB = ROOT / "alodbebtc" / "web"
-PAGES = {"/": "index.html", "/app.js": "app.js", "/styles.css": "styles.css",
+PAGES = {"/": "navy.html", "/legacy": "index.html", "/navy.css": "navy.css", "/navy.mjs": "navy.mjs", "/app.js": "app.js", "/styles.css": "styles.css",
          "/price-chart.mjs": "price-chart.mjs", "/v7-panel.mjs": "v7-panel.mjs",
          "/manifest.webmanifest": "manifest.webmanifest", "/sw.js": "sw.js",
          "/icon-192.png": "icon-192.png", "/icon-512.png": "icon-512.png"}
@@ -77,8 +78,10 @@ AI_STAGES = [
 ]
 
 
-def handler(paper, intervals, news, auth, discovery=None, v7=None):
+def handler(paper, intervals, news, auth, discovery=None, v7=None, navy=None):
     v7 = v7 if v7 is not None else V7({})
+    navy = navy if navy is not None else Navy(v7)
+
     class Handler(BaseHTTPRequestHandler):
         timeout = 10
 
@@ -102,6 +105,25 @@ def handler(paper, intervals, news, auth, discovery=None, v7=None):
                 self.json(v7.dashboard())
             elif route == "/api/v7/legacy":
                 self.json(paper.transition_positions())
+            elif route.startswith("/api/v7/"):
+                part = route.removeprefix("/api/v7/").rstrip("/")
+                if part not in PARTS and part not in {f"markets/{name}" for name in MARKETS}:
+                    self.send_error(404)
+                    return
+                try:
+                    params = parse_qs(request.query, max_num_fields=20)
+                except ValueError:
+                    self.send_error(400)
+                    return
+                payload = navy.read(part, params)
+                if part == "reports" and params.get("format") == ["csv"]:
+                    self.respond(200, report_csv(payload).encode("utf-8-sig"), "text/csv; charset=utf-8",
+                                 attachment="alodbebtc-v7-report.csv")
+                elif part == "reports" and params.get("format") == ["json"]:
+                    self.respond(200, json.dumps(payload, allow_nan=False).encode(), "application/json",
+                                 attachment="alodbebtc-v7-report.json")
+                else:
+                    self.json(payload)
             elif route == "/api/news":
                 self.json(news.snapshot())
             elif route == "/api/ai":
@@ -132,11 +154,13 @@ def handler(paper, intervals, news, auth, discovery=None, v7=None):
         def do_POST(self):
             self.send_error(405)
 
-        def respond(self, status, body, media, challenge=None):
+        def respond(self, status, body, media, challenge=None, attachment=None):
             self.send_response(status)
             self.send_header("Content-Type", media)
             if challenge:
                 self.send_header("WWW-Authenticate", challenge)
+            if attachment:
+                self.send_header("Content-Disposition", f'attachment; filename="{attachment}"')
             self.send_header("Content-Length", str(len(body)))
             self.send_header("Cache-Control", "no-store")
             self.send_header("X-Content-Type-Options", "nosniff")
@@ -200,6 +224,7 @@ def main():
         source_config = args.v7_sources or args.data_dir / "v7-sources.toml"
         monitor_only = args.v7_sources is not None or source_config.exists()
         sources = config_sources(source_config) if monitor_only else {}
+        navy_config = config_navy(source_config) if monitor_only else {}
         adapters = {} if monitor_only else {"bealod": BEALOD(settings), "etre": ETRE(settings)}
         if not 0 <= args.port <= 65535:
             raise ValueError("Geçersiz port")
@@ -239,7 +264,9 @@ def main():
             if discovery is not None:
                 adapters["bealod"].pump_candidates = paper.pump_candidates
                 adapters["bealod"].counterfactual_targets = paper.counterfactual_targets
-            server.RequestHandlerClass = handler(paper, intervals, news, auth, discovery, V7(sources))
+            v7 = V7(sources)
+            navy = Navy(v7, navy_config, args.data_dir if monitor_only else None)
+            server.RequestHandlerClass = handler(paper, intervals, news, auth, discovery, v7, navy)
             server.workers = [
                 Thread(name=engine, target=poll, args=(engine, adapter, intervals[engine], paper, stop), daemon=True)
                 for engine, adapter in adapters.items()

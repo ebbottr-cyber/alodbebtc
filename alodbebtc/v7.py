@@ -22,7 +22,10 @@ HEARTBEAT_MAX_AGE = 90
 LIMITS = dict(zip(MARKETS, (20, 30, 10, 10)))
 METRICS = (
     "equity", "cash", "realized", "unrealized", "daily_pnl", "weekly_pnl", "monthly_pnl",
-    "open_positions", "trade_count", "win_rate", "scanned_assets",
+    "open_positions", "trade_count", "win_rate", "scanned_assets", "starting_capital",
+    "available_capital", "used_capital", "total_pnl", "total_return", "daily_return", "exposure",
+    "commission", "slippage", "profit_factor", "sharpe", "max_drawdown", "average_gain", "average_loss",
+    "buy_signals", "sell_signals", "daily_loss_limit", "win_count", "closed_trade_count",
 )
 MAX_JSON = 1_048_576
 MAX_ROWS = 200
@@ -78,7 +81,7 @@ def paper_only(value):
 
 
 def is_number(value):
-    return type(value) in (int, float) and math.isfinite(value)
+    return type(value) in (int, float) and -1e100 < value < 1e100 and math.isfinite(value)
 
 
 def age(now, stamp):
@@ -184,10 +187,10 @@ def native_freqai_heartbeat(source):
 
 def freqai_models(config, model_dir, now):
     pairlist = config["exchange"]["pair_whitelist"]
-    if (not isinstance(pairlist, list) or len(pairlist) != 100
+    if (not isinstance(pairlist, list) or not 0 < len(pairlist) <= 500
             or any(not isinstance(pair, str) or not PAIR.fullmatch(pair) for pair in pairlist)
             or len(set(pairlist)) != 100):
-        raise ValueError("Expected 100 distinct Binance USDT Futures pairs")
+        raise ValueError("Expected distinct Binance USDT Futures pairs")
     dictionary = load_json(Path(model_dir) / "pair_dictionary.json")
     trained = {}
     for pair in pairlist:
@@ -232,6 +235,8 @@ def freqai_progress(source, heartbeat, now):
         "cycle_pct": None if completed is None else completed * 100 / len(universe),
         "active_pair": active_pair if active_pair in universe else None,
         "last_model_at": max(trained.values(), default=None),
+        "pairs": [{"asset": pair, "trained_at": trained.get(pair),
+                   "age_seconds": age(now, trained.get(pair))} for pair in universe],
     }
 
 
@@ -276,7 +281,7 @@ def snapshot_data(source, now):
         raise ValueError("Invalid model metadata")
     fields = ("connection", "active_model", "active_version", "shadow_model", "shadow_version",
               "training_state", "training_pct", "training_rows", "last_train_at", "next_train_at", "ram_bytes",
-              "validation_metric", "validation_value", "academy_status")
+              "validation_metric", "validation_value", "academy_status", "model_type", "validation_status")
     account = source.get("account") or {}
     if not isinstance(account, dict):
         raise ValueError("Invalid portfolio data")
@@ -287,14 +292,20 @@ def snapshot_data(source, now):
         "account": {key: account[key] for key in METRICS if is_number(account.get(key))},
         "currency": text(source.get("currency"), 12),
         "max_positions": source["max_positions"] if type(source.get("max_positions")) is int else None,
+        "automation": source.get("automation") if type(source.get("automation")) is bool else None,
+        "strategies": [item[:60] for item in array(source, "strategies", 32) if isinstance(item, str)],
+        "last_trade_at": source.get("last_trade_at") if age(now, source.get("last_trade_at")) is not None else None,
         "history": sorted((point for point in graph if is_number(point.get("value"))
                            and age(now, point.get("bucket")) is not None), key=lambda point: point["bucket"]),
         "signals": [row for row in signals if row.get("asset") and row.get("signal") in SIGNALS
                     and age(now, row.get("observed_at")) is not None
                     and is_number(row.get("expires_at")) and row["expires_at"] > now],
-        "positions": [sanitize_row(row, ("asset", "side", "entry", "stake", "pnl", "timestamp"))
+        "positions": [sanitize_row(row, ("asset", "side", "entry", "stake", "pnl", "timestamp", "strategy",
+                                         "mark", "stop_loss", "trailing_stop", "leverage", "liquidation", "funding",
+                                         "commission", "quantity", "partial_sales"))
                       for row in array(source, "positions")],
-        "trades": [sanitize_row(row, ("id", "asset", "pnl", "timestamp"))
+        "trades": [sanitize_row(row, ("id", "asset", "pnl", "timestamp", "side", "action", "strategy",
+                                      "entry", "exit", "commission", "slippage", "reason"))
                    for row in array(source, "trades")],
         "ai": sanitize_row(rating, fields),
     }
@@ -398,13 +409,21 @@ class MarketSource:
                 result["training"] = freqai_progress(self.source, heartbeat, now)
                 if result["status"] != "TRAINING":
                     result["training"]["active_pair"] = None
-                if self.source.get("database"):
-                    result["positions"], result["trades"] = freqai_trades(self.source["database"])
-                    result["database_status"] = "READY"
             except ModeError:
                 raise
             except (OSError, ValueError, KeyError, TypeError, AttributeError, sqlite3.Error):
-                result["source_note"] = "MODEL_OR_LEDGER_UNAVAILABLE"
+                result["source_note"] = "MODEL_UNAVAILABLE"
+            if self.source.get("database"):
+                try:
+                    config = load_json(self.source["freqai_config"])
+                    if config.get("dry_run") is not True or config.get("add_config_files"):
+                        raise ModeError("Resolved Freqtrade configuration must confirm dry_run")
+                    result["positions"], result["trades"] = freqai_trades(self.source["database"])
+                    result["database_status"] = "READY"
+                except ModeError:
+                    raise
+                except (OSError, ValueError, KeyError, TypeError, sqlite3.Error):
+                    result["database_status"] = "UNAVAILABLE"
 
         if self.source.get("research"):
             try:

@@ -13,6 +13,7 @@ from v7_deploy import RUNTIME, digest
 
 ROOT = Path(__file__).resolve().parents[1]
 BASE = "f767bf387abfa77efa6902b1cdb2e7e1b662f342"
+PREVIOUS_V7 = "e2d13a66aee1f96b62690399512c3fe99eb4802c"
 WHEEL = "psutil-7.2.2-cp37-abi3-win_amd64.whl"
 REQUIREMENTS = ROOT / "deploy/v7/requirements-windows.txt"
 
@@ -43,13 +44,17 @@ def package(path, wheelhouse):
     requirements = source(revision, REQUIREMENTS.relative_to(ROOT).as_posix()).decode()
     if requirements.strip() != f"psutil==7.2.2 --hash=sha256:{wheel_digest}":
         raise SystemExit("Windows runtime wheel hash mismatch.")
-    index = {"series": "ALODBEBTC-V7-UNIFIED-AI", "status": "REVIEW_CANDIDATE",
-             "commit": revision, "baseline_commit": BASE, "base": fingerprint(BASE), "v7": fingerprint(revision)}
+    index = {"series": "ALODBEBTC-V7-NAVY", "status": "VPS_ACCEPTANCE_PENDING",
+             "commit": revision, "baseline_commit": BASE, "base": fingerprint(BASE),
+             "previous_v7_commit": PREVIOUS_V7, "previous_v7": fingerprint(PREVIOUS_V7),
+             "v7": fingerprint(revision)}
     with ZipFile(path, "x", ZIP_DEFLATED) as archive:
         for name in files(revision):
             archive.writestr("ALODBEBTC/" + name, source(revision, name))
         archive.writestr("ALODBEBTC/v7-manifest.json", json.dumps(index, indent=2, sort_keys=True))
         archive.write(wheel, "ALODBEBTC/wheelhouse/" + WHEEL)
+        from v7_deploy import write_package_sums
+        write_package_sums(archive)
 
 
 def main():

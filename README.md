@@ -1,4 +1,8 @@
-# ALODBEBTC — AI Crypto Trading Terminal
+# ALODBEBTC V7 — Navy Control Center
+
+Dört piyasanın Navy kurulumu, veri sözleşmeleri ve kabul durumunu [Türkçe V7 kılavuzunda](README-TR.md) bulabilirsiniz.
+
+## Önceki bağımsız ETRE / BEALOD terminali
 
 Binance USDⓈ-M ve Solana Meme Coin için bağımsız, otomatik paper trading terminali. Panel piyasa taramasını, paper bakiyesini, açık pozisyonları, işlem geçmişini, risk limitlerini ve özsermaye geçmişini gösterir. Piyasa verisi yoksa durum panelde görünür.
 

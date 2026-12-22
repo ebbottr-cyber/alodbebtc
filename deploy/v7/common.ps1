@@ -48,7 +48,7 @@ function Get-V7Target([string]$Root) {
     }
     return [PSCustomObject]@{ Root = $rootPath; Task = $task; Action = $action; Active = $working;
         Releases = $releases; State = $state; Config = $config; Ledger = $ledger; Python = $python;
-        Sources = (Join-Path $state 'v7-sources.toml'); Journal = (Join-Path $rootPath 'v7-deployment.json') }
+        Sources = (Join-Path $state 'v7-sources.toml'); Journal = (Join-Path $rootPath 'navy-deployment.json') }
 }
 
 function Test-V7Tree($Target, [string]$Release, [string]$Kind) {
@@ -66,14 +66,15 @@ function Get-V7Panel($Target, [switch]$V7) {
         throw 'Legacy ledger reconciliation failed.'
     }
     if ($V7) {
-        $report = Invoke-RestMethod -Uri 'http://127.0.0.1:3000/api/v7/dashboard' -Headers $headers -TimeoutSec 5
-        if ($report.mode -cne 'paper' -or @($report.markets.PSObject.Properties).Count -ne 4) {
+        $payload = Invoke-RestMethod -Uri 'http://127.0.0.1:3000/api/v7/overview' -Headers $headers -TimeoutSec 8
+        $report = $payload.data
+        if ($report.mode -cne 'paper' -or $report.live_orders -ne $false -or @($report.markets.PSObject.Properties).Count -ne 4) {
             throw 'V7 market endpoint failed.'
         }
         foreach ($market in @('freqai', 'kaiser', 'bist', 'nasdaq')) {
             $item = $report.markets.$market
             if ($item.status -notin @('RUNNING', 'TRAINING', 'DOWNLOADING') -or
-                $item.data_status -ne 'FRESH' -or -not $item.limit_verified) {
+                $item.data_status -ne 'FRESH' -or -not $item.currency_verified -or $item.max_positions -lt 1) {
                 throw "V7 market evidence is unavailable or inconsistent for $market."
             }
         }

@@ -31,12 +31,21 @@ def enumerate_runtime(root):
 
 
 def verify_tree(release, manifest, which):
-    reference = json.loads(manifest.read_text(encoding="utf-8"))[which]
+    index = json.loads(manifest.read_text(encoding="utf-8"))
     actual = dict(enumerate_runtime(release))
+    if which == "base" and actual == index.get("previous_v7"):
+        return
+    reference = index[which]
     differing = sorted(name for name in actual.keys() | reference.keys()
                        if actual.get(name) != reference.get(name))
     if differing:
         raise ValueError(f"Release differs from verified {which}: {', '.join(differing[:15])}")
+
+
+def write_package_sums(archive):
+    sums = [f"{hashlib.sha256(archive.read(name)).hexdigest()}  {name.removeprefix('ALODBEBTC/')}"
+            for name in sorted(archive.namelist())]
+    archive.writestr("ALODBEBTC/SHA256SUMS.txt", "\n".join(sums) + "\n")
 
 
 def backup(source, destination):

@@ -33,12 +33,52 @@ try {
         throw 'The verified VPS market source mappings are missing.'
     }
     Get-V7Panel $target | Out-Null
+    $previousV7 = Join-Path $target.Root 'v7-deployment.json'
+    if (Test-Path -LiteralPath $previousV7 -PathType Leaf) {
+        $old = Get-Content -LiteralPath $previousV7 -Raw | ConvertFrom-Json
+        if ($old.Status -eq 'Pending') { throw 'The previous deployment journal is pending.' }
+    }
+    $machine = Get-CimInstance Win32_OperatingSystem
+    if ($machine.FreePhysicalMemory -lt (3GB / 1KB) -or
+        $machine.FreePhysicalMemory / $machine.TotalVisibleMemorySize -le 0.15) {
+        throw 'Available RAM is below the deployment threshold.'
+    }
+    $databasePaths = [ordered]@{
+        'alodbebtc.sqlite3' = $target.Ledger
+        'freqai-paper.sqlite3' = 'C:\ALODBE-FREQAIreqai-paper.sqlite3'
+        'kaiser.sqlite3' = 'C:\ALODBE-KAISER\data\kaiser.sqlite3'
+        'bist-history.sqlite3' = 'C:\ProgramData\ALODBEBTC-BIST\historyist.sqlite3'
+        'bist-paper.sqlite3' = 'C:\ProgramData\ALODBEBTC-BIST\stateist_paper.sqlite3'
+        'nasdaq-history.sqlite3' = 'C:\ProgramData\ALODBEBTC-NASDAQ\history\nasdaq_history.sqlite3'
+        'nasdaq-engine.sqlite3' = 'C:\ProgramData\ALODBEBTC-NASDAQ\auto-paper-pilot\engine.sqlite3'
+    }
+    $backupBytes = 0L
+    foreach ($source in $databasePaths.Values) {
+        $item = Get-Item -LiteralPath $source
+        if ($item.PSIsContainer -or ($item.Attributes -band [IO.FileAttributes]::ReparsePoint)) {
+            throw 'Unexpected SQLite backup source.'
+        }
+        $backupBytes += $item.Length
+        $wal = Get-Item -LiteralPath "$source-wal" -ErrorAction SilentlyContinue
+        if ($wal) { $backupBytes += $wal.Length }
+    }
+    $drive = [IO.DriveInfo]::new([IO.Path]::GetPathRoot($target.Root))
+    if ($drive.AvailableFreeSpace -lt (5GB + $backupBytes)) { throw 'Insufficient space for all online backups.' }
 
     $id = [Guid]::NewGuid().ToString('N')
     $folder = Join-Path $target.State ("v7-backup-$id")
     New-Item -ItemType Directory -Path $folder | Out-Null
-    Invoke-V7Python $target.Python @($script:PythonTools, 'backup', $target.Ledger, (Join-Path $folder 'alodbebtc.sqlite3'))
-    Export-ScheduledTask -TaskName $script:TaskName -TaskPath '\' | Set-Content -LiteralPath (Join-Path $folder 'panel-task.xml') -Encoding Unicode
+    foreach ($component in @('alodbebtc', 'etre')) {
+        Copy-Item -LiteralPath (Join-Path $target.Active $component) -Destination $folder -Recurse
+    }
+    $taskIndex = 0
+    Get-ScheduledTask | Where-Object {
+        $_.TaskName -match 'ALODBEBTC|FREQAI|KAISER|BIST|NASDAQ|AKADEMI|ACADEMY'
+    } | ForEach-Object {
+        $taskIndex++
+        Export-ScheduledTask -TaskName $_.TaskName -TaskPath $_.TaskPath |
+            Set-Content -LiteralPath (Join-Path $folder ("task-$taskIndex.xml")) -Encoding Unicode
+    }
     Copy-Item -LiteralPath $target.Config -Destination $folder
     Copy-Item -LiteralPath $target.Sources -Destination $folder
     $release = Join-Path $target.Releases "v7-$id"
@@ -54,8 +94,13 @@ try {
     Push-Location -LiteralPath $release
     try {
         Invoke-V7Python $target.Python @('-m', 'alodbebtc', '--data-dir', $target.State, '--config', $target.Config, '--check')
-        Invoke-V7Python $target.Python @('-m', 'alodbebtc.v7_preflight', $target.Sources)
+        Invoke-V7Python $target.Python @('-m', 'alodbebtc.navy_preflight', $target.Sources)
     } finally { Pop-Location }
+    foreach ($entry in $databasePaths.GetEnumerator()) {
+        Invoke-V7Python $target.Python @($script:PythonTools, 'backup', $entry.Value, (Join-Path $folder $entry.Key))
+    }
+    if ((Get-V7Target $rootPath).Active -ne $target.Active) { throw 'Active release changed during staging.' }
+    Get-V7Panel $target | Out-Null
 
     $state = @{ Before = $target.Active; After = $release; Backup = $folder; Status = 'Pending' }
     Save-V7Json $target.Journal $state
