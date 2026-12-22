@@ -97,6 +97,8 @@ const line = (name, value, style = "") => `<div class="statline"><span>${name}</
 const metric = (label, value) => `<div class="metric-box"><span class="muted">${label}</span><strong>${esc(value)}</strong></div>`;
 
 const content = document.querySelector("#content");
+const demo = document.body.hasAttribute("data-demo");
+const apiBase = demo ? "/demo/api/v7/" : "/api/v7/";
 const sidebar = document.querySelector("#sidebar");
 document.querySelector("#navigation").innerHTML = groups.map(([name, pages]) =>
   `<div class="nav-group">${name}</div>` + Object.entries(pages).map(([key, label]) =>
@@ -160,9 +162,9 @@ function chart(series, spark = false) {
   const coordinates = points.map(pt => `${x(pt).toFixed(2)},${y(pt).toFixed(2)}`).join(" ");
   return `<div class="${spark ? "spark" : "chart"}"${spark ? "" : ' tabindex="0" aria-label="Özsermaye grafiği, noktalar için ok tuşlarını kullanın"'}>
     <svg class="plot" viewBox="0 0 600 150" preserveAspectRatio="none" role="img" aria-label="Kayıtlı zaman serisi">
-      <polygon fill="#38a5f51d" points="${x(points[0])},150 ${coordinates} ${x(points.at(-1))},150"/>
-      <polyline fill="none" stroke="#72d4ff" stroke-width="2" vector-effect="non-scaling-stroke" points="${coordinates}"/>
-      ${spark ? "" : points.map(pt => `<circle cx="${x(pt)}" cy="${y(pt)}" r="3" fill="#72d4ff" opacity="0" data-detail="${esc(timeLabel(pt.bucket ?? pt.at) + " · " + fmt(pt.value))}"/>`).join("")}
+      <polygon fill="#2563eb1d" points="${x(points[0])},150 ${coordinates} ${x(points.at(-1))},150"/>
+      <polyline fill="none" stroke="#2563eb" stroke-width="2" vector-effect="non-scaling-stroke" points="${coordinates}"/>
+      ${spark ? "" : points.map(pt => `<circle cx="${x(pt)}" cy="${y(pt)}" r="3" fill="#2563eb" opacity="0" data-detail="${esc(timeLabel(pt.bucket ?? pt.at) + " · " + fmt(pt.value))}"/>`).join("")}
     </svg>${spark ? "" : "<output hidden></output>"}
   </div>`;
 }
@@ -314,7 +316,7 @@ function candleChart(rows) {
   const y = price => high === low ? 74 : 142 - (price - low) / (high - low) * 133;
   const width = 560 / candles.length;
   const bars = candles.map((row,index) => {
-    const x = 20 + width * (index + .5), color = row.close >= row.open ? "#36d399" : "#f05260";
+    const x = 20 + width * (index + .5), color = row.close >= row.open ? "#166534" : "#b91c1c";
     const title = esc(timeLabel(row.time) + " · " + fmt(row.open) + " / " + fmt(row.high) + " / " + fmt(row.low) + " / " + fmt(row.close));
     return `<g><title>${title}</title><line x1="${x}" x2="${x}" y1="${y(row.high)}" y2="${y(row.low)}" stroke="${color}"/>
       <rect x="${x - width / 3}" y="${Math.min(y(row.open),y(row.close))}" width="${width * 2 / 3}"
@@ -407,15 +409,15 @@ function generic(result, extra) {
     case "reports":
       inner = `<div class="controls filters">${[[1,"Günlük"],[7,"Haftalık"],[30,"Aylık"]].map(([days,label]) =>
         `<button data-period="${days}" aria-pressed="${days === period}">${label}</button>`).join("")}
-        <a class="outline" href="/api/v7/reports?days=${period}&amp;format=csv">CSV indir</a>
-        <a class="outline" href="/api/v7/reports?days=${period}&amp;format=json">JSON indir</a></div>
+        <a class="outline" href="${apiBase}reports?days=${period}&amp;format=csv">CSV indir</a>
+        <a class="outline" href="${apiBase}reports?days=${period}&amp;format=json">JSON indir</a></div>
         <div class="metric-grid">${metric("Dönem K/Z",amount(data.period_pnl,"USD"))}</div>
         ${dataTable(data.trades.rows,tableKeys.trades)}`;
       break;
     case "settings":
       inner = `<div class="metric-grid">${metric("İşlem modu","Paper Trading")}${metric("Gerçek emirler","Kapalı")}
         ${metric("Model terfisi","Kapalı")}${metric("Saat dilimi","Europe/Istanbul")}</div>
-        <a class="outline" href="/legacy">ETRE / BEALOD Arşivi</a>`;
+        ${demo ? "" : '<a class="outline" href="/legacy">ETRE / BEALOD Arşivi</a>'}`;
       break;
     default:
       inner = dataTable(data,tableKeys[section]);
@@ -438,7 +440,7 @@ function setConnection(ok) {
   node.lastElementChild.textContent = ok ? "Panel bağlı" : "Bağlantı kesildi";
 }
 async function api(path, signal) {
-  const response = await fetch("/api/v7/" + path,{cache:"no-store",signal});
+  const response = await fetch(apiBase + path,{cache:"no-store",signal});
   if (!response.ok) throw new Error(response.status === 401 ? "Kimlik doğrulama gerekli." : "Panel verisi alınamadı.");
   return response.json();
 }
@@ -520,4 +522,4 @@ navigate();
 setInterval(() => {
   if (!document.hidden && !content.contains(document.activeElement)) load();
 },mobile.matches ? 60000 : 30000);
-if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js?v=7.1").catch(() => {});
+if (!demo && "serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js?v=7.2").catch(() => {});
